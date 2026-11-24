@@ -41,6 +41,7 @@ La spécification complète est dans `docs/SPEC.md`. Lis-la avant de commencer u
 - **Traçabilité des extractions** : on stocke versions des modèles, version du prompt et sortie brute.
 - **Pas de suppression physique** des réserves, preuves et événements d'audit. Seule exception : la suppression d'une organisation entière par l'éditeur, à la demande du client (`pnpm org:delete`). Toute nouvelle table portant `organisation_id` doit être ajoutée à `ORGANISATION_TABLES` (`apps/api/src/organisations/data.ts`) pour être exportée et supprimée ; un test le vérifie.
 - **Sécurité OWASP** : le logiciel vise le niveau 2 de l'OWASP ASVS 5.0. Chaque ajout respecte la liste de contrôle de `docs/securite.md` ; un écart est signalé et noté dans ce document, jamais contourné en silence.
+- **Documents juridiques** (`docs/juridique/`) : tout nouveau service externe qui reçoit des données s'ajoute à `sous-traitants.md` et au registre des traitements, et les clients en sont prévenus 30 jours avant (accord de sous-traitance, article 6) ; un changement de durée de conservation ou de mesure de sécurité se reporte dans ces textes.
 - **Aucun secret dans le dépôt** : variables d'environnement, avec un `.env.example` à jour.
 - Les rapports PDF de test (dossier `fixtures/reports/`) sont des documents réels : ce dossier est dans `.gitignore`.
 

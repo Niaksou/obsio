@@ -1,0 +1,34 @@
+# Registre des traitements
+
+Document interne, jamais publié. À tenir à jour à chaque nouveau traitement, sous-traitant ou client. Mis à jour le [DATE].
+
+Responsable : [RAISON SOCIALE], [ADRESSE DU SIÈGE], représentée par [DIRECTEUR DE LA PUBLICATION], contact@obsio.fr. Pas de délégué à la protection des données (non obligatoire : pas de suivi à grande échelle ni de données sensibles).
+
+## Partie 1 : traitements en tant que sous-traitant (article 30.2)
+
+**Responsables de traitement pour le compte desquels l'Éditeur agit** : les organisations clientes. Leur liste à jour, avec le contact de l'administrateur fondateur, est tenue dans la console Obsio (`/console`, onglet Clients).
+
+| | |
+| --- | --- |
+| **Catégories de traitements** | Hébergement et traitement des données du service Obsio pour chaque client : comptes des utilisateurs, intervenants, rapports de vérification, réserves, plans, photos de preuve, commentaires, journal des actions, dossiers de preuves émis, abonnements aux notifications |
+| **Sous-traitants ultérieurs** | OVH SAS (hébergement, sauvegardes), Mistral AI SAS (extraction), Brevo (e-mails), Better Stack s.r.o. (journaux) : voir `sous-traitants.md` |
+| **Transferts hors UE** | Notifications sur le téléphone, via le service de l'appareil (Apple, Google, Mozilla, Microsoft, États-Unis) : contenu chiffré de bout en bout, texte limité au nom de l'organisation, au site et au nombre de réserves ; cadre UE–États-Unis de protection des données |
+| **Mesures de sécurité** | Annexe de `dpa.md` ; détail technique dans `docs/securite.md` et `docs/securite-documentation.md` |
+
+## Partie 2 : traitements en tant que responsable (article 30.1)
+
+| Traitement | Finalité | Personnes | Données | Destinataires | Durée | Sécurité |
+| --- | --- | --- | --- | --- | --- | --- |
+| Relation commerciale | Devis, contrats, facturation, support | Contacts des clients et prospects | Identité, fonction, coordonnées professionnelles, échanges, factures | Éditeur, expert-comptable | Contrat + 3 ans ; factures 10 ans | Messagerie et poste de l'éditeur protégés |
+| Sécurité du service | Journaux, détection des abus, limitation de débit | Utilisateurs, visiteurs | Adresse IP, e-mail saisi à la connexion, navigateur, horodatage | Éditeur, Better Stack | Quelques jours (rotation) | Accès réservé à l'éditeur |
+| Vérification des dossiers | Page publique `/verifier` | Visiteurs | Adresse IP (limitation de débit), empreinte du fichier | Éditeur | Quelques minutes | Aucun stockage durable |
+| Console de l'éditeur | Administration des clients et des licences | Équipe de l'éditeur | Identité, e-mail, journal des actions de la console | Éditeur | Durée de la fonction | Clé d'accès, verrouillage après 15 minutes |
+| Mesure d'audience interne | Améliorer le service | — | Compteurs agrégés par type de page, sans donnée personnelle | Éditeur | — | — |
+
+## Partie 3 : registre des demandes RGPD
+
+Une ligne par demande (export, suppression, exercice de droits) et par restauration de sauvegarde, à tenir **hors du serveur** (voir `docs/deploiement.md`, « Après une restauration : supprimer à nouveau »).
+
+| Date | Client ou personne | Demande | Action et ligne affichée par la commande | Date de réponse |
+| --- | --- | --- | --- | --- |
+| | | | | |

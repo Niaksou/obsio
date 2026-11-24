@@ -262,7 +262,7 @@ Mise en œuvre (J0) :
 **RGPD**
 
 - Le produit est sous-traitant des données de ses clients : contrat de sous-traitance (DPA) dans les conditions générales.
-- Sous-traitants ultérieurs listés : hébergeur, Mistral, service e-mail. Tous hébergés dans l'UE.
+- Sous-traitants ultérieurs listés dans `docs/juridique/sous-traitants.md` : OVH (hébergement, sauvegardes), Mistral, Brevo, Better Stack. Tous dans l'UE ; contrats dans `docs/juridique/` (CGV, accord de sous-traitance).
 - Notifications sur le téléphone : elles transitent par le service de notification du navigateur de l'appareil (Apple, Google, Mozilla, Microsoft, hors UE pour certains), choisi par l'utilisateur en activant les notifications. Le contenu est chiffré de bout en bout pour l'appareil et réduit au nom de l'organisation, au site et au nombre de réserves ; à mentionner dans le DPA.
 - Pas d'entraînement de modèles sur les données clients.
 - Export et suppression des données d'une organisation à sa demande, par l'éditeur :
@@ -340,7 +340,8 @@ Sept jalons, chacun livrable et démontrable seul ; l'extraction est attaquée t
   - les dossiers de l'export RGPD (`pnpm org:export`) ne sont ni signés ni enregistrés ;
   - reste à faire avant la production : certificat d'une autorité de la liste AATL d'Adobe (quelques centaines d'euros par an), sans quoi Adobe affiche « identité inconnue » ; signature PAdES B-B (attribut signing-certificate-v2), que node-forge ne sait pas produire.
 - [x] Notifications de retard
-- [ ] Bêta privée avec 2 ou 3 sites réels
+- [ ] Premiers clients payants (pas de bêta gratuite, décidé le 24 novembre 2026), après le passage sur un serveur dans l'UE et la création de l'entreprise
+- [ ] Documents juridiques (`docs/juridique/`) : mentions légales, CGV, CGU, accord de sous-traitance, politique de confidentialité, sous-traitants, modèle de bon de commande, registre des traitements ; brouillons rédigés, à faire relire par un juriste. Acceptation : bon de commande signé par le client, et CGU acceptées par chaque utilisateur à sa première connexion (date et version enregistrées). Restent à faire : pages publiques et acceptation dans l'application
 
 **Après le MVP — Échéancier des vérifications**
 
@@ -428,4 +429,4 @@ Le risque principal est l'accès à de vrais rapports : sans eux, l'extraction n
 - Une anomalie Q19 de priorité 3 (« à surveiller ») est-elle une réserve à lever, ou une simple information ? L'extraction la reprend dans tous les cas.
 - Quel modèle de prix : par site, par bâtiment ou par nombre de réserves suivies ?
 - Qui paie en priorité : l'entreprise utilisatrice ou l'entreprise d'électricité qui l'offre à ses clients ?
-- Durée de conservation des rapports et des preuves après résiliation ?
+- Durée de conservation des rapports et des preuves après résiliation ? Proposé dans les CGV, à valider : trois mois en lecture seule avec export, puis suppression (rappel par e-mail 30 jours avant).
