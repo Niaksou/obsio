@@ -18,7 +18,7 @@ x-restart: &restart
 
 services:
   proxy:
-    image: caddy:2.10-alpine
+    image: caddy:2.11-alpine
     <<: *restart
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
