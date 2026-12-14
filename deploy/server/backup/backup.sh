@@ -114,12 +114,14 @@ run() (
   $RESTIC cat config >/dev/null 2>&1 || $RESTIC init
   # shellcheck disable=SC2086 # deux chemins au plus, sans espace
   $RESTIC backup --host obsio --tag quotidienne --no-scan --quiet $paths
-  $RESTIC forget --host obsio --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --quiet
+  # Regroupés par machine seulement : le nom du dump change chaque jour, et le regroupement par
+  # défaut (machine et chemins) ferait de chaque instantané un groupe à part, jamais oublié.
+  $RESTIC forget --host obsio --group-by host --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --quiet
   if [ "$(date +%u)" = 7 ]; then
     $RESTIC prune --quiet
     $RESTIC check --read-data-subset 5%
   fi
-  $RESTIC snapshots --host obsio --latest 1 --compact
+  $RESTIC snapshots --host obsio --group-by host --latest 1 --compact
   echo "Sauvegarde hors du serveur terminée."
 )
 
