@@ -14,6 +14,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: Dépendances
+    # Node reste en 24 (LTS maintenue jusqu'en avril 2028) : le passage à une version majeure se
+    # fait d'un bloc (images, .nvmrc, @types/node, engines, CLAUDE.md), pas par Dependabot.
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
     groups:
       # Versions mineures et correctifs regroupés : une seule pull request à relire.
       mineures:
@@ -42,3 +47,7 @@ updates:
       default-days: 7
     commit-message:
       prefix: Images
+    # Node reste en 24 : voir la remarque sur @types/node plus haut.
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
