@@ -63,16 +63,19 @@ describe('Connexion par passkey', () => {
   it('refuse une passkey sans vérification de l’utilisateur', async () => {
     const { admin } = await openClient('Usine', 'Alice', 'alice@example.org');
     const unverified = newAuthenticator(false);
+    // Refusée par la bibliothèque elle-même (userVerification « required »), avant notre
+    // contrôle de afterVerification, qui reste en seconde ligne.
     const refused = await register(admin, unverified);
-    expect(refused.statusCode).toBe(401);
-    expect(refused.json().code).toBe('PASSKEY_USER_VERIFICATION_REQUIRED');
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().code).toBe('FAILED_TO_VERIFY_REGISTRATION');
 
     const authenticator = newAuthenticator();
     expect((await register(admin, authenticator)).statusCode).toBe(200);
     authenticator.userVerified = false;
     const phone = new TestClient(ctx);
     const signIn = await signInWithPasskey(phone, authenticator);
-    expect(signIn.statusCode).toBe(401);
+    expect(signIn.statusCode).toBe(400);
+    expect(signIn.json().code).toBe('AUTHENTICATION_FAILED');
     expect((await phone.get('/api/me')).statusCode).toBe(401);
   });
 

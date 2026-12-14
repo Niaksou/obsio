@@ -13,7 +13,9 @@ const userNotVerified = () =>
 /**
  * Passkeys liées au domaine du front (rpID) et vérifiées contre son origine exacte, jamais
  * contre l'en-tête Origin de la requête. La vérification de l'utilisateur (biométrie ou code
- * de l'appareil) est exigée : sans elle, la passkey ne serait qu'un seul facteur.
+ * de l'appareil) est exigée : sans elle, la passkey ne serait qu'un seul facteur. Depuis
+ * better-auth 1.7.29, la bibliothèque la refuse elle-même (FAILED_TO_VERIFY_REGISTRATION,
+ * AUTHENTICATION_FAILED) ; les contrôles de afterVerification restent en seconde ligne.
  */
 export function passkeyOptions(config: ApiConfig): PasskeyOptions {
   const web = new URL(config.WEB_URL);
