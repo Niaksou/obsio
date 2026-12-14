@@ -6,7 +6,7 @@ Pour fournir Obsio, [RAISON SOCIALE] fait appel aux prestataires suivants. Tout 
 
 | Prestataire | Rôle | Données concernées | Localisation |
 | --- | --- | --- | --- |
-| **OVH SAS** (Roubaix, France) | Hébergement du serveur, des données et des sauvegardes hors du serveur | Toutes les données du service ; les sauvegardes y arrivent chiffrées, OVH ne peut pas les lire | France |
+| **OVH SAS** (Roubaix, France) | Hébergement du serveur, des données, des fichiers (stockage objet) et des sauvegardes hors du serveur | Toutes les données du service ; les sauvegardes y arrivent chiffrées, OVH ne peut pas les lire | France |
 | **Mistral AI SAS** (Paris, France) | Lecture du texte des rapports (OCR) et extraction des réserves | Le rapport PDF déposé et son texte, au moment de l'analyse. Pas d'entraînement de modèles sur ces données | Union européenne |
 | **Brevo / Sendinblue SAS** (Paris, France) | Envoi des e-mails (invitations, liens d'intervenant, relances, alertes) | Adresse e-mail et nom du destinataire, contenu de l'e-mail (nom de l'organisation, du site, liens) | Union européenne |
 | **Better Stack s.r.o.** (Prague, République tchèque) | Centralisation des journaux techniques du serveur | Adresse IP, adresse e-mail saisie à la connexion, horodatage des requêtes | Union européenne |

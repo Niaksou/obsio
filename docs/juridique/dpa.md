@@ -111,7 +111,7 @@ La responsabilité de chaque partie au titre du présent accord suit l'article 1
 
 **Continuité**
 
-- Sauvegarde chaque nuit de la base et des fichiers, sur le serveur et hors du serveur, dans une autre région ; contrôle régulier de l'intégrité des sauvegardes ; alerte en cas d'échec ; essai de restauration chaque trimestre.
+- Sauvegarde chaque nuit de la base (sur le serveur et hors du serveur) et des fichiers (hors du serveur), dans une autre région ; contrôle régulier de l'intégrité des sauvegardes ; alerte en cas d'échec ; essai de restauration chaque trimestre.
 
 **Organisation**
 

@@ -1,6 +1,6 @@
 # Déploiement sur un serveur
 
-Toute l'application tourne sur un seul serveur virtuel (VPS) avec Docker : front, API, worker, PostgreSQL, Redis, stockage des fichiers (RustFS), et un proxy Caddy qui obtient seul les certificats HTTPS. Les e-mails partent par Brevo. Coût : le VPS (quelques euros par mois) et le nom de domaine.
+Toute l'application tourne sur un seul serveur virtuel (VPS) avec Docker : front, API, worker, PostgreSQL, Redis, stockage des fichiers (RustFS, ou OVH Object Storage : voir « Fichiers chez OVH Object Storage »), et un proxy Caddy qui obtient seul les certificats HTTPS. Les e-mails partent par Brevo. Coût : le VPS (quelques euros par mois) et le nom de domaine.
 
 Fichiers concernés : `deploy/compose.yml` (la pile), `deploy/compose.server.yml` (ajouts pour le serveur), `deploy/server/` (proxy et installation), `deploy/server.env.example` (variables).
 
@@ -304,18 +304,156 @@ obsio exec -T api node dist/cli/reset-two-factor.js <e-mail>
 
 Ses sessions sont fermées ; à sa prochaine connexion, avec son mot de passe, il configure une nouvelle application.
 
+## Fichiers chez OVH Object Storage
+
+Par défaut, les fichiers (rapports, plans, photos, dossiers émis) sont dans RustFS, sur le disque du serveur, et la sauvegarde en garde une seconde copie sur ce même disque. Avec `deploy/compose.objectstorage.yml`, ils sont dans un bucket OVH Object Storage : le disque du serveur ne garde que la base, et sa taille ne limite plus le nombre de clients.
+
+- Le navigateur passe toujours par `STORAGE_HOST` : le proxy transmet à OVH (en réécrivant `Host`, les liens signés restent valides), répond lui-même au CORS et garde les en-têtes de sécurité du stockage (`deploy/server/stockage-ovh.caddy`).
+- L'API et le worker joignent OVH directement, en HTTPS (certificat public vérifié). Les liens sont signés pour l'adresse d'OVH (`S3_ENDPOINT`) et présentés sous l'adresse publique (`S3_PUBLIC_ENDPOINT`, posée par le fichier).
+- Le service `setup` ne fait plus que les migrations : le bucket et les comptes se créent dans la console d'OVH.
+- La sauvegarde copie les fichiers de bucket à bucket, chiffrés, sans passer par le disque (`OFFSITE_FILES`, voir « Sauvegardes »).
+
+Le raccourci `obsio` prend alors un fichier de plus :
+
+```sh
+sed -i "s|compose.server.yml |compose.server.yml -f ~/obsio/deploy/compose.objectstorage.yml |" ~/.bashrc
+source ~/.bashrc && alias obsio
+```
+
+### Mise en place
+
+1. **Bucket des fichiers.** Chez OVH (Public Cloud > Object Storage), créer un conteneur S3 « Standard », sans accès public, **dans la région du serveur** (par exemple Gravelines, `gra`), nommé comme `S3_BUCKET` (`obsio-preprod`, `obsio-production`).
+2. **Bucket de sauvegarde des fichiers.** Un second conteneur, **dans une autre région** (celle de `OFFSITE_REPOSITORY`, par exemple Paris), nommé par exemple `obsio-sauvegardes-fichiers`.
+3. **Comptes.** Afficher, sur son poste, les politiques à importer (elles viennent du code, les mêmes que pour RustFS) :
+
+   ```sh
+   pnpm --filter @obsio/api storage:policies obsio-preprod
+   ```
+
+   Dans Object Storage > Utilisateurs S3 :
+   - créer l'utilisateur de l'application (`obsio-app`), lui importer la première politique (lecture, écriture, suppression et liste de ce seul bucket) et noter ses clés ;
+   - créer l'utilisateur de la sauvegarde (`obsio-backup`), lui importer la seconde politique (lecture et liste seulement) et noter ses clés ;
+   - donner à l'utilisateur de la sauvegarde hors du serveur (clés `offsite_*`) l'accès au bucket de sauvegarde des fichiers, en plus de celui de restic. Politique à importer, en remplaçant les noms des deux conteneurs :
+
+     ```json
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Effect": "Allow",
+           "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+           "Resource": ["arn:aws:s3:::obsio-sauvegardes/*", "arn:aws:s3:::obsio-sauvegardes-fichiers/*"]
+         },
+         {
+           "Effect": "Allow",
+           "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+           "Resource": ["arn:aws:s3:::obsio-sauvegardes", "arn:aws:s3:::obsio-sauvegardes-fichiers"]
+         }
+       ]
+     }
+     ```
+
+4. **Secrets**, sur le poste : créer le mot de passe de la copie chiffrée des fichiers (`files_backup_password`), et remplacer `s3_access_key`, `s3_secret_key`, `s3_backup_access_key` et `s3_backup_secret_key` par les clés de ces deux utilisateurs. Garder `s3_admin_*` tant que RustFS tourne : ils servent à recopier ses fichiers.
+
+   ```sh
+   deploy/secrets.sh dechiffrer ~/obsio-secrets.sops.yaml ~/obsio-secrets
+   deploy/secrets.sh generer ~/obsio-secrets          # files_backup_password, rien d'autre ne change
+   nano ~/obsio-secrets/s3_access_key ~/obsio-secrets/s3_secret_key \
+     ~/obsio-secrets/s3_backup_access_key ~/obsio-secrets/s3_backup_secret_key
+   deploy/secrets.sh chiffrer ~/obsio-secrets ~/obsio-secrets.sops.yaml
+   rm -r ~/obsio-secrets
+   ```
+
+   Ne pas encore envoyer les secrets au serveur (voir « Passer un serveur existant de RustFS à OVH »). Pour un nouveau serveur, les envoyer (`deploy/secrets.sh envoyer`), puis copier le fichier chiffré hors du poste (« Copies hors du poste »).
+
+5. **Variables** dans `deploy/server.env` (modèle : `deploy/server.env.example`) :
+
+   ```sh
+   S3_ENDPOINT=https://s3.gra.io.cloud.ovh.net
+   S3_REGION=gra
+   S3_BUCKET=obsio-preprod
+   OFFSITE_FILES=https://s3.eu-west-par.io.cloud.ovh.net/obsio-sauvegardes-fichiers
+   ```
+
+   `STORAGE_HOST` ne change pas : c'est l'adresse que voit le navigateur.
+
+6. **Démarrer** : `obsio up -d --build --wait`, puis les vérifications ci-dessous.
+
+### Passer un serveur existant de RustFS à OVH
+
+Après les étapes 1 à 3 et la modification des secrets sur le poste (étape 4) :
+
+1. Arrêter ce qui écrit dans le stockage, pour ne rien oublier pendant la copie :
+
+   ```sh
+   obsio stop api worker
+   ```
+
+2. Envoyer les secrets depuis le poste (`deploy/secrets.sh envoyer ~/obsio-secrets.sops.yaml debian@IP_DU_VPS`), puis copier le fichier chiffré hors du poste. Rien ne redémarre : RustFS garde son compte principal (`s3_admin_*`, inchangé).
+3. Copier les fichiers de RustFS vers OVH, avec le compte principal de RustFS d'un côté et le nouveau compte de l'application de l'autre (adresse et région d'OVH à adapter) :
+
+   ```sh
+   obsio run --rm --entrypoint sh -v /etc/obsio/secrets:/cles:ro backup -c '
+     export RCLONE_CONFIG_RUSTFS_TYPE=s3 RCLONE_CONFIG_RUSTFS_PROVIDER=Other RCLONE_CONFIG_RUSTFS_FORCE_PATH_STYLE=true
+     export RCLONE_CONFIG_RUSTFS_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_RUSTFS_REGION="$S3_REGION"
+     export RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID="$(cat /cles/s3_admin_access_key)"
+     export RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY="$(cat /cles/s3_admin_secret_key)"
+     export RCLONE_CONFIG_OVH_TYPE=s3 RCLONE_CONFIG_OVH_PROVIDER=Other RCLONE_CONFIG_OVH_FORCE_PATH_STYLE=true
+     export RCLONE_CONFIG_OVH_ENDPOINT=https://s3.gra.io.cloud.ovh.net RCLONE_CONFIG_OVH_REGION=gra
+     export RCLONE_CONFIG_OVH_ACCESS_KEY_ID="$(cat /cles/s3_access_key)"
+     export RCLONE_CONFIG_OVH_SECRET_ACCESS_KEY="$(cat /cles/s3_secret_key)"
+     rclone copy "rustfs:$S3_BUCKET" "ovh:$S3_BUCKET" --transfers 4 --stats-one-line --stats 10s &&
+     rclone check "rustfs:$S3_BUCKET" "ovh:$S3_BUCKET" --one-way'
+   ```
+
+   `rclone check` doit conclure à 0 différence.
+
+4. Sur le serveur, arrêter RustFS avec le raccourci actuel, puis renseigner les variables de l'étape 5, ajouter le fichier au raccourci `obsio` (voir plus haut) et démarrer :
+
+   ```sh
+   obsio rm -sf storage
+   nano ~/obsio/deploy/server.env
+   cd ~/obsio && git pull && obsio up -d --build --wait
+   ```
+
+5. Faire les vérifications ci-dessous.
+6. Quelques jours plus tard, une fois les sauvegardes passées sans erreur, libérer le disque : volume de RustFS, ancienne copie locale des fichiers, images et cache de construction inutilisés.
+
+   ```sh
+   sudo docker volume rm obsio-preprod_storage-data
+   sudo rm -r /var/backups/obsio/fichiers
+   sudo docker image prune -a && sudo docker builder prune
+   ```
+
+   Les secrets `s3_admin_*` ne servent plus ; ils restent dans le fichier des secrets, sans effet.
+
+Retour en arrière, tant que le volume de RustFS existe : remettre l'ancien raccourci, les anciennes variables et les anciens secrets, puis `obsio up -d --wait`. Les fichiers déposés entre-temps sont seulement chez OVH.
+
+### Vérifications
+
+- Déposer un rapport, une photo de preuve (depuis la vue de l'intervenant) et un plan ; les rouvrir ; émettre un dossier de preuves. Le dépôt par le navigateur utilise un formulaire signé (POST) : s'il échoue chez OVH, regarder la réponse dans les outils du navigateur.
+- En-têtes du stockage, sur un lien de lecture copié depuis l'application (`content-security-policy` avec `sandbox`, `x-content-type-options`, `cross-origin-resource-policy`) :
+
+  ```sh
+  curl -sI "<lien de lecture>" | grep -iE 'content-security|nosniff|cross-origin|access-control'
+  ```
+
+- Sauvegarde : `obsio run --rm backup maintenant` (le journal annonce « Fichiers hors du serveur »), puis `obsio run --rm backup rclone lsf chiffre:courant | head`.
+
 ## Sauvegardes
 
 Le service `backup` tourne chaque nuit à 3 h (heure de Paris), et au démarrage si la sauvegarde du jour manque (script : `deploy/server/backup/backup.sh`) :
 
 1. la base (`pg_dump`) dans `/var/backups/obsio`, sept jours conservés sur le serveur ;
-2. une copie du bucket du stockage (rapports, plans, photos, dossiers émis) dans `/var/backups/obsio/fichiers`, avec un compte du stockage en lecture seule (`obsio-backup`, créé par setup) ;
-3. hors du serveur, la base du jour et cette copie, envoyées par [restic](https://restic.net) vers un bucket OVH Object Storage : **chiffrées sur le serveur avant l'envoi** (mot de passe du dépôt : secret `restic_password`), seuls les blocs nouveaux partent, instantanés datés conservés (7 quotidiens, 4 hebdomadaires, 3 mensuels) ;
-4. le dimanche, contrôle du dépôt (structure, et 5 % des données relues et vérifiées) et purge des instantanés oubliés.
+2. hors du serveur, la base du jour, envoyée par [restic](https://restic.net) vers un bucket OVH Object Storage : **chiffrée sur le serveur avant l'envoi** (mot de passe du dépôt : secret `restic_password`), seuls les blocs nouveaux partent, instantanés datés conservés (7 quotidiens, 4 hebdomadaires, 3 mensuels) ;
+3. les fichiers du bucket (rapports, plans, photos, dossiers émis), lus avec un compte du stockage en lecture seule (`obsio-backup`) :
+   - **fichiers chez OVH** (`OFFSITE_FILES`, voir « Fichiers chez OVH Object Storage ») : copiés directement dans un bucket de sauvegarde d'une autre région, **chiffrés pendant la copie** par rclone (contenu et noms, mot de passe `files_backup_password`), sans passer par le disque du serveur. La copie à jour est dans `courant/` ; un fichier remplacé ou retiré du bucket part dans `supprimes/AAAA-MM-JJ/`, gardé 90 jours ;
+   - **fichiers dans RustFS** : copiés dans `/var/backups/obsio/fichiers`, puis envoyés par restic avec la base ;
+4. le dimanche, contrôle du dépôt restic (structure, et 5 % des données relues et vérifiées) et purge des instantanés oubliés ; avec `OFFSITE_FILES`, chaque fichier du bucket est aussi relu et comparé à sa copie chiffrée (`rclone cryptcheck`).
 
 En cas d'échec, un e-mail part vers `OPERATOR_EMAIL` avec la fin du journal. Une sauvegarde qui ne tourne plus du tout (service arrêté) ne prévient pas : jeter un œil aux journaux de temps en temps (`obsio logs backup`).
 
-Le mot de passe `restic_password` est dans le fichier chiffré des secrets : sans lui, la sauvegarde hors du serveur est illisible. Garder la clé age et une copie à jour du fichier `obsio-secrets.sops.yaml` hors du poste : voir « Copies hors du poste », dans « Secrets ».
+Les mots de passe `restic_password` et `files_backup_password` sont dans le fichier chiffré des secrets : sans eux, la sauvegarde hors du serveur est illisible. Ne jamais changer `files_backup_password` sur un bucket de sauvegarde existant : les fichiers déjà copiés ne se liraient plus (repartir d'un bucket vide). Garder la clé age et une copie à jour du fichier `obsio-secrets.sops.yaml` hors du poste : voir « Copies hors du poste », dans « Secrets ».
 
 ### Mettre en place la sauvegarde hors du serveur
 
@@ -363,7 +501,7 @@ Restaurer le dernier instantané dans `/var/backups/obsio/restauration` (ou un i
 obsio run --rm --entrypoint /opt/obsio/restic.sh backup restore latest --target /backups/restauration
 ```
 
-Le dossier contient alors `backups/obsio-AAAA-MM-JJ.dump` (la base) et `backups/fichiers/` (le bucket). Restaurer la base (remplace son contenu actuel). L'API et le worker restent arrêtés jusqu'à la fin de « Après une restauration : supprimer à nouveau » :
+Le dossier contient alors `backups/obsio-AAAA-MM-JJ.dump` (la base) et, si les fichiers sont dans RustFS, `backups/fichiers/` (le bucket). Restaurer la base (remplace son contenu actuel). L'API et le worker restent arrêtés jusqu'à la fin de « Après une restauration : supprimer à nouveau » :
 
 ```sh
 obsio stop api worker
@@ -383,6 +521,20 @@ obsio run --rm --entrypoint sh -v /var/backups/obsio/restauration:/restauration:
 ```
 
 Effacer ensuite `/var/backups/obsio/restauration`.
+
+Avec les fichiers chez OVH (`OFFSITE_FILES`), ils se restaurent depuis la copie chiffrée, déchiffrés au passage, avec le compte de l'application. Les fichiers d'Obsio ne sont jamais modifiés une fois déposés : la copie `courant/`, complétée par les dossiers `supprimes/` datés **après** le jour visé, redonne le bucket de ce jour-là (avec en plus les fichiers déposés depuis, sans effet sur une base plus ancienne).
+
+```sh
+obsio run --rm backup rclone lsf --dirs-only chiffre:supprimes      # jours disponibles
+# Secrets du serveur montés en /cles : remote « dest », le bucket avec le compte de l'application.
+obsio run --rm -v /etc/obsio/secrets:/cles:ro backup rclone copy chiffre:courant dest:obsio-preprod
+# puis, pour chaque jour postérieur à la date visée :
+obsio run --rm -v /etc/obsio/secrets:/cles:ro backup rclone copy chiffre:supprimes/AAAA-MM-JJ dest:obsio-preprod
+```
+
+Remplacer `obsio-preprod` par la valeur de `S3_BUCKET`.
+
+Dans les deux cas, suivre ensuite « Après une restauration : supprimer à nouveau ».
 
 Les sauvegardes locales de la base restent disponibles pour une erreur récente (même règle : API et worker arrêtés jusqu'à la nouvelle suppression) :
 

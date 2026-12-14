@@ -66,15 +66,15 @@ Données envoyées à des tiers : le rapport PDF à Mistral (France) pour l'extr
 | --- | --- | --- | --- |
 | Navigateur | Caddy (application, API) | HTTPS, HSTS | Cookie de session `__Host-` |
 | Navigateur | Caddy (stockage) | HTTPS | URL signée |
-| Proxy Caddy | web (Caddy), stockage | HTTPS, certificat interne vérifié | — |
+| Proxy Caddy | web (Caddy), stockage | HTTPS, certificat interne vérifié ; OVH Object Storage : HTTPS, certificat public vérifié, `Host` réécrit | — (les liens signés passent tels quels) |
 | web (Caddy) | API | HTTPS, certificat interne vérifié | Cookie de session transmis |
 | API, worker, setup | PostgreSQL | TLS 1.2 au moins exigé (`hostssl`, `sslmode=verify-full`) | Rôle `app_user` (RLS) ; `app_owner` pour setup et les commandes de l'éditeur |
 | API, worker | Redis | TLS seulement (port en clair fermé), certificat vérifié | Mot de passe |
 | Sauvegarde | PostgreSQL | TLS, `sslmode=verify-full` | Rôle `postgres` |
-| Sauvegarde | Stockage (RustFS) | HTTPS par l'adresse publique (proxy), puis HTTPS interne | Compte en lecture seule du bucket (`obsio-backup`) |
-| Sauvegarde | OVH Object Storage | HTTPS, certificat vérifié ; contenu chiffré par restic (AES-256, clé dérivée de `restic_password`) | Clé d'accès S3 OVH |
+| Sauvegarde | Stockage (RustFS, ou OVH Object Storage en direct) | RustFS : HTTPS par l'adresse publique (proxy), puis HTTPS interne ; OVH : HTTPS, certificat vérifié | Compte en lecture seule du bucket (`obsio-backup`) |
+| Sauvegarde | OVH Object Storage | HTTPS, certificat vérifié ; base chiffrée par restic (AES-256, clé dérivée de `restic_password`) ; fichiers chiffrés par rclone crypt (contenu en XSalsa20-Poly1305, noms en AES-256 EME, clés dérivées de `files_backup_password` par scrypt) | Clé d'accès S3 OVH |
 | Sauvegarde | Brevo | SMTP, TLS 1.2 au moins obligatoire (alerte en cas d'échec) | Identifiant SMTP |
-| API, worker | Stockage (RustFS) | HTTPS par l'adresse publique (proxy), puis HTTPS interne | Compte limité au bucket |
+| API, worker | Stockage (RustFS, ou OVH Object Storage en direct) | RustFS : HTTPS par l'adresse publique (proxy), puis HTTPS interne ; OVH : HTTPS, certificat vérifié | Compte limité au bucket |
 | API | ClamAV | Socket Unix dans un volume partagé avec l'API seule (aucun passage par le réseau) | Droits du fichier (groupe 1000) |
 | API | Brevo | SMTP, TLS 1.2 au moins obligatoire | Identifiant SMTP |
 | API | Have I Been Pwned | HTTPS | — (5 premiers caractères de l'empreinte seulement) |
@@ -110,8 +110,9 @@ Les secrets du serveur sont des fichiers créés par `deploy/secrets.sh` ; l'exe
 | Clé age de l'éditeur | `age-keygen`, sur son poste, sauvegardée dans un gestionnaire de mots de passe | Au changement de poste ou à la compromission : `sops updatekeys` avec la nouvelle clé publique, puis rotation de tous les secrets | Idem |
 | `better_auth_secret` | `deploy/secrets.sh generer` (32 octets aléatoires) | À la compromission seulement : toutes les sessions sont perdues, et les secrets TOTP deviennent illisibles, donc chaque utilisateur réactive sa double authentification (`pnpm user:reset-2fa`) | Remplacer, envoyer, redémarrer |
 | Mots de passe PostgreSQL (`app_user`, `app_owner`, `postgres`) | `deploy/secrets.sh generer` (32 octets) | Annuelle et au départ d'une personne ayant eu accès au serveur : `ALTER ROLE … PASSWORD`, puis le secret (`deploy/secrets.sh deriver` recalcule les adresses) | Idem |
-| Clés du stockage (principale, application) | `deploy/secrets.sh generer` (16 octets, limite de RustFS) | Annuelle : nouvelle clé d'application créée par setup, puis l'ancienne supprimée | Idem |
+| Clés du stockage (principale, application) | `deploy/secrets.sh generer` (16 octets, limite de RustFS) ; chez OVH Object Storage, utilisateur S3 créé dans la console avec la politique de `storage:policies` | Annuelle : nouvelle clé d'application créée par setup (chez OVH : nouvel utilisateur S3), puis l'ancienne supprimée | Idem |
 | `restic_password` (sauvegarde hors du serveur) | `deploy/secrets.sh generer` (32 octets) | Jamais sans raison : `restic key add` puis `restic key remove` de l'ancienne ; perdu, les sauvegardes hors du serveur sont illisibles | Ajouter une nouvelle clé, retirer l'ancienne, envoyer, redémarrer |
+| `files_backup_password` (copie chiffrée des fichiers hors du serveur) | `deploy/secrets.sh generer` (32 octets) | Jamais sur un bucket de sauvegarde existant : les fichiers déjà copiés ne se liraient plus ; pour en changer, nouveau bucket vide, puis l'ancien gardé 90 jours | Nouveau mot de passe et nouveau bucket, envoyer, redémarrer |
 | Clés OVH Object Storage (`offsite_*`) et compte `obsio-backup` | Console OVH ; `deploy/secrets.sh generer` pour le compte du stockage | Annuelle : nouvel utilisateur S3 chez OVH, puis l'ancien supprimé | Supprimer l'utilisateur S3 chez OVH, remplacer, envoyer, redémarrer |
 | Mot de passe Redis | `deploy/secrets.sh generer` (32 octets) | Annuelle | Remplacer, envoyer, redémarrer |
 | `vapid_private_key` (notifications) | `deploy/secrets.sh generer` (clé P-256) | À la compromission seulement : les abonnements existants cessent de fonctionner, chaque appareil réactive les notifications | Remplacer, envoyer, redémarrer, vider la table `push_subscription` |
