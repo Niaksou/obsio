@@ -1,11 +1,16 @@
 #!/bin/sh
 # Sauvegarde quotidienne, à 3 h (heure de Paris), et au démarrage si celle du jour manque :
 #   1. la base (pg_dump) dans BACKUP_DIR, sept jours conservés sur le serveur ;
-#   2. hors du serveur, si OFFSITE_REPOSITORY est renseigné : copie du bucket du stockage (compte
-#      en lecture seule), puis envoi chiffré de cette copie et de la sauvegarde de la base par
-#      restic, qui garde des instantanés datés (7 quotidiens, 4 hebdomadaires, 3 mensuels) ;
-#   3. le dimanche, contrôle du dépôt (structure et 5 % des données relues) et purge des données
-#      des instantanés oubliés.
+#   2. hors du serveur, si OFFSITE_REPOSITORY est renseigné : envoi chiffré de la sauvegarde de la
+#      base par restic, qui garde des instantanés datés (7 quotidiens, 4 hebdomadaires, 3 mensuels) ;
+#      les fichiers du bucket (compte du stockage en lecture seule) :
+#      - avec OFFSITE_FILES (fichiers chez OVH Object Storage) : copiés directement de bucket à
+#        bucket, chiffrés par rclone (mot de passe restic_password), sans passer par le disque ;
+#        un fichier remplacé ou retiré du bucket est déplacé dans supprimes/AAAA-MM-JJ, gardé
+#        90 jours ;
+#      - sinon (RustFS sur le serveur) : copiés dans BACKUP_DIR, puis envoyés par restic ;
+#   3. le dimanche, contrôle du dépôt restic (structure et 5 % des données relues) et purge des
+#      instantanés oubliés ; avec OFFSITE_FILES, contrôle du contenu des fichiers chiffrés.
 # En cas d'échec, e-mail à OPERATOR_EMAIL avec la fin du journal.
 set -u
 BACKUPS=/backups
@@ -27,6 +32,52 @@ RCLONE_CONFIG_SOURCE_ACCESS_KEY_ID=$(cat /run/secrets/s3_backup_access_key)
 RCLONE_CONFIG_SOURCE_SECRET_ACCESS_KEY=$(cat /run/secrets/s3_backup_secret_key)
 export RCLONE_CONFIG_SOURCE_ACCESS_KEY_ID RCLONE_CONFIG_SOURCE_SECRET_ACCESS_KEY
 
+# Copie chiffrée des fichiers hors du serveur (OFFSITE_FILES=https://adresse/bucket) : remote
+# « hors » (bucket de sauvegarde, clés offsite_*), et « chiffre » par-dessus, qui chiffre contenu
+# et noms. Restauration : docs/deploiement.md.
+offsite_files_remote() {
+  export RCLONE_CONFIG_HORS_TYPE=s3
+  export RCLONE_CONFIG_HORS_PROVIDER=Other
+  export RCLONE_CONFIG_HORS_ENDPOINT="${OFFSITE_FILES%/*}"
+  export RCLONE_CONFIG_HORS_REGION="${OFFSITE_REGION:-}"
+  export RCLONE_CONFIG_HORS_FORCE_PATH_STYLE=true
+  RCLONE_CONFIG_HORS_ACCESS_KEY_ID=$(cat /run/secrets/offsite_access_key)
+  RCLONE_CONFIG_HORS_SECRET_ACCESS_KEY=$(cat /run/secrets/offsite_secret_key)
+  export RCLONE_CONFIG_HORS_ACCESS_KEY_ID RCLONE_CONFIG_HORS_SECRET_ACCESS_KEY
+  export RCLONE_CONFIG_CHIFFRE_TYPE=crypt
+  export RCLONE_CONFIG_CHIFFRE_REMOTE="hors:${OFFSITE_FILES##*/}"
+  RCLONE_CONFIG_CHIFFRE_PASSWORD=$(rclone obscure - </run/secrets/restic_password)
+  export RCLONE_CONFIG_CHIFFRE_PASSWORD
+}
+
+# Bucket de l'application vers le bucket de sauvegarde, chiffré. Rien n'est effacé : ce que la
+# copie n'a plus à garder part dans supprimes/<date>, retiré après 90 jours (la durée des
+# instantanés restic, « trois mois au plus hors du serveur »).
+backup_files_offsite() {
+  offsite_files_remote
+  today=$(date +%F)
+  # Peu de transferts en parallèle : la sauvegarde partage un petit serveur.
+  rclone sync "source:$S3_BUCKET" chiffre:courant --backup-dir "chiffre:supprimes/$today" \
+    --fast-list --transfers 2 --checkers 4 --stats 0
+  rclone check "source:$S3_BUCKET" chiffre:courant --size-only --one-way \
+    >/tmp/rclone-check.log 2>&1 || { cat /tmp/rclone-check.log; return 1; }
+  echo "Fichiers hors du serveur : $(rclone size chiffre:courant | tr '\n' ' ')"
+  limit=$(date -d "@$(($(date +%s) - 90 * 86400))" +%F)
+  for day in $(rclone lsf --dirs-only chiffre:supprimes 2>/dev/null); do
+    day=${day%/}
+    if [ "$day" \< "$limit" ]; then
+      rclone purge "chiffre:supprimes/$day"
+      echo "Fichiers retirés du $day effacés de la sauvegarde (plus de 90 jours)."
+    fi
+  done
+  if [ "$(date +%u)" = 7 ]; then
+    # Relit chaque fichier et le compare à sa copie chiffrée.
+    rclone cryptcheck "source:$S3_BUCKET" chiffre:courant --one-way --checkers 2 \
+      >/tmp/rclone-cryptcheck.log 2>&1 || { tail -n 20 /tmp/rclone-cryptcheck.log; return 1; }
+    echo "Contrôle des fichiers chiffrés : identiques au bucket."
+  fi
+}
+
 run() (
   set -e
   dump=$BACKUPS/obsio-$(date +%F).dump
@@ -42,16 +93,23 @@ run() (
   [ -s /run/secrets/s3_backup_access_key ] || { echo "Secret s3_backup_access_key vide"; exit 1; }
   [ -s /run/secrets/offsite_access_key ] || { echo "Secret offsite_access_key vide"; exit 1; }
 
-  mkdir -p "$FILES"
-  # Peu de transferts en parallèle : le stockage et la sauvegarde partagent un petit serveur.
-  rclone sync "source:$S3_BUCKET" "$FILES" --fast-list --transfers 2 --checkers 4 --stats 0
-  # Chaque objet du bucket doit être dans la copie (une différence fait échouer la sauvegarde).
-  rclone check "source:$S3_BUCKET" "$FILES" --size-only --one-way >/tmp/rclone-check.log 2>&1 ||
-    { cat /tmp/rclone-check.log; exit 1; }
-  echo "Fichiers : $(find "$FILES" -type f | wc -l) ($(du -sh "$FILES" | cut -f1))"
+  if [ -n "${OFFSITE_FILES:-}" ]; then
+    backup_files_offsite
+    paths=$dump
+  else
+    mkdir -p "$FILES"
+    # Peu de transferts en parallèle : le stockage et la sauvegarde partagent un petit serveur.
+    rclone sync "source:$S3_BUCKET" "$FILES" --fast-list --transfers 2 --checkers 4 --stats 0
+    # Chaque objet du bucket doit être dans la copie (une différence fait échouer la sauvegarde).
+    rclone check "source:$S3_BUCKET" "$FILES" --size-only --one-way >/tmp/rclone-check.log 2>&1 ||
+      { cat /tmp/rclone-check.log; exit 1; }
+    echo "Fichiers : $(find "$FILES" -type f | wc -l) ($(du -sh "$FILES" | cut -f1))"
+    paths="$dump $FILES"
+  fi
 
   $RESTIC cat config >/dev/null 2>&1 || $RESTIC init
-  $RESTIC backup --host obsio --tag quotidienne --no-scan --quiet "$dump" "$FILES"
+  # shellcheck disable=SC2086 # deux chemins au plus, sans espace
+  $RESTIC backup --host obsio --tag quotidienne --no-scan --quiet $paths
   $RESTIC forget --host obsio --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --quiet
   if [ "$(date +%u)" = 7 ]; then
     $RESTIC prune --quiet
@@ -115,6 +173,9 @@ case "${1:-}" in
   # obsio run --rm backup maintenant : une sauvegarde tout de suite, puis fin.
   maintenant) backup; exit $? ;;
   alerte-test) echo "Essai de l'alerte" >/tmp/essai.log; alert /tmp/essai.log; exit 0 ;;
+  # obsio run --rm backup rclone lsf chiffre:supprimes : rclone avec les remotes source (bucket de
+  # l'application, lecture seule) et chiffre (copie chiffrée hors du serveur), pour restaurer.
+  rclone) shift; offsite_files_remote; exec rclone "$@" ;;
 esac
 
 [ -e "$BACKUPS/obsio-$(date +%F).dump" ] || backup
