@@ -1,0 +1,37 @@
+# Fichiers chez OVH Object Storage au lieu de RustFS sur le serveur : s'ajoute à deploy/compose.yml
+# et deploy/compose.server.yml. Le navigateur passe toujours par STORAGE_HOST (le proxy, avec ses
+# en-têtes de sécurité), qui transmet à OVH ; l'API et le worker joignent OVH directement.
+# Variables : S3_ENDPOINT (adresse d'OVH), S3_REGION et S3_BUCKET dans deploy/server.env ; clés du
+# compte de l'application dans les secrets s3_access_key et s3_secret_key. Guide : docs/deploiement.md
+#
+#   docker compose -f deploy/compose.yml -f deploy/compose.server.yml \
+#     -f deploy/compose.objectstorage.yml --env-file deploy/server.env up -d --build --wait
+
+x-public-storage: &public-storage
+  S3_PUBLIC_ENDPOINT: https://${STORAGE_HOST}
+
+services:
+  # RustFS n'est plus démarré (profil jamais activé). Son volume reste jusqu'à son retrait à la main.
+  storage:
+    profiles: [rustfs]
+
+  proxy:
+    environment:
+      STORAGE_BACKEND: ovh
+      S3_UPSTREAM: ${S3_ENDPOINT}
+      PUBLIC_URL: ${PUBLIC_URL}
+
+  # Migrations seulement : le bucket et les comptes se créent dans la console d'OVH, avec les
+  # politiques affichées par node dist/cli/storage-policies.js.
+  setup:
+    environment: *public-storage
+    command: ['node', 'dist/db/migrate.js']
+    depends_on: !override
+      postgres: { condition: service_healthy }
+
+  api:
+    environment: *public-storage
+
+  web:
+    environment:
+      STORAGE_ORIGIN: https://${STORAGE_HOST}

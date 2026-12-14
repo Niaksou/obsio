@@ -1,0 +1,26 @@
+# Stockage chez OVH Object Storage (importé par le Caddyfile, deploy/compose.objectstorage.yml).
+# Les liens sont signés par l'API pour l'adresse d'OVH (S3_UPSTREAM) et présentés sous
+# STORAGE_HOST (S3_PUBLIC_ENDPOINT) : Host est réécrit vers OVH, la signature reste valide.
+# Certificat d'OVH vérifié par les autorités publiques.
+
+# CORS répondu ici, sans règle sur le bucket : envoi (POST) et lecture (GET) depuis
+# l'application seulement.
+@preflight method OPTIONS
+handle @preflight {
+	header Access-Control-Allow-Methods "GET, POST"
+	header Access-Control-Allow-Headers *
+	header Access-Control-Max-Age 600
+	respond 204
+}
+header Access-Control-Allow-Origin {$PUBLIC_URL}
+header Vary Origin
+handle {
+	reverse_proxy {$S3_UPSTREAM} {
+		header_up Host {upstream_hostport}
+		header_down -Access-Control-Allow-Origin
+		header_down -Access-Control-Allow-Methods
+		header_down -Access-Control-Allow-Headers
+		header_down -Access-Control-Expose-Headers
+		header_down -Access-Control-Max-Age
+	}
+}

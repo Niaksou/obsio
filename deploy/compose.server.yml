@@ -38,6 +38,8 @@ services:
     secrets: [tls_ca]
     volumes:
       - ./server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./server/stockage-rustfs.caddy:/etc/caddy/stockage-rustfs.caddy:ro
+      - ./server/stockage-ovh.caddy:/etc/caddy/stockage-ovh.caddy:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:

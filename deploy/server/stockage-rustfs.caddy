@@ -1,0 +1,5 @@
+# Stockage RustFS sur le serveur (importé par le Caddyfile) : HTTPS interne, certificat vérifié
+# par l'autorité interne. RustFS répond lui-même au CORS (règle posée par setup).
+reverse_proxy https://storage:9100 {
+	import interne
+}

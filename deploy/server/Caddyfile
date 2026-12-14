@@ -34,10 +34,10 @@ http://{$APP_HOST} {
 
 # Le stockage ne sert que des fichiers inertes (images, PDF) : aucun script, aucune intégration
 # dans un cadre, et pas de lecture depuis un autre site que l'application (même site : obsio.fr).
+# Destination : RustFS sur le serveur, ou OVH Object Storage (STORAGE_BACKEND=ovh, ajouté par
+# deploy/compose.objectstorage.yml), dans stockage-rustfs.caddy ou stockage-ovh.caddy.
 {$STORAGE_HOST} {
-	reverse_proxy https://storage:9100 {
-		import interne
-	}
+	import /etc/caddy/stockage-{$STORAGE_BACKEND:rustfs}.caddy
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; sandbox"
