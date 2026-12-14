@@ -31,6 +31,10 @@ const apiEnvSchema = z
     // Compte en lecture seule de la sauvegarde hors du serveur, créé par setup s'il est fourni.
     S3_BACKUP_ACCESS_KEY: z.string().min(1).optional(),
     S3_BACKUP_SECRET_KEY: z.string().min(1).optional(),
+    // Adresse du stockage vue par le navigateur, quand elle diffère de S3_ENDPOINT : stockage chez
+    // un hébergeur (OVH Object Storage) servi par le proxy sous le domaine d'Obsio, avec ses
+    // en-têtes de sécurité. Les liens sont signés pour S3_ENDPOINT (le proxy réécrit Host).
+    S3_PUBLIC_ENDPOINT: z.url().optional(),
     // Vérification des mots de passe divulgués (Have I Been Pwned) : active hors tests par défaut.
     PASSWORD_BREACH_CHECK: z.stringbool().optional(),
     // Antivirus (service clamd) : obligatoire en production, facultatif en développement. Par
@@ -62,6 +66,11 @@ const apiEnvSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+  })
+  .refine((env) => !env.S3_PUBLIC_ENDPOINT || env.S3_FORCE_PATH_STYLE, {
+    path: ['S3_PUBLIC_ENDPOINT'],
+    message:
+      'S3_PUBLIC_ENDPOINT exige S3_FORCE_PATH_STYLE=true (le bucket doit être dans le chemin)',
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.CLAMAV_HOST || env.CLAMAV_SOCKET, {
     path: ['CLAMAV_HOST'],

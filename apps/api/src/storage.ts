@@ -29,6 +29,7 @@ export function createStorage(config: ApiConfig) {
     credentials: { accessKeyId: config.S3_ACCESS_KEY, secretAccessKey: config.S3_SECRET_KEY },
   });
   const bucket = config.S3_BUCKET;
+  const publicUrl = toPublicUrl(config.S3_PUBLIC_ENDPOINT);
 
   return {
     /** Formulaire d'envoi direct depuis le navigateur, limité en type et en taille. */
@@ -47,7 +48,7 @@ export function createStorage(config: ApiConfig) {
         Fields: { 'Content-Type': contentType },
         Expires: UPLOAD_EXPIRES_IN,
       });
-      return { key, url, fields };
+      return { key, url: publicUrl(url), fields };
     },
 
     /**
@@ -55,9 +56,9 @@ export function createStorage(config: ApiConfig) {
      * tout contenu actif (CSP sandbox, deploy/server/Caddyfile), le lecteur PDF intégré du
      * navigateur compris ; le front l'affiche avec pdf.js, que l'en-tête ne gêne pas.
      */
-    signedDownloadUrl(key: string) {
+    async signedDownloadUrl(key: string) {
       const name = key.split('/').at(-1) ?? 'fichier';
-      return getSignedUrl(
+      const url = await getSignedUrl(
         client,
         new GetObjectCommand({
           Bucket: bucket,
@@ -68,6 +69,7 @@ export function createStorage(config: ApiConfig) {
         }),
         { expiresIn: DOWNLOAD_EXPIRES_IN },
       );
+      return publicUrl(url);
     },
 
     /** Contenu de l'objet, ou null s'il n'existe pas. */
@@ -175,3 +177,20 @@ export function createStorage(config: ApiConfig) {
 }
 
 export type Storage = ReturnType<typeof createStorage>;
+
+/**
+ * Lien signé pour S3_ENDPOINT, présenté sous l'adresse publique du stockage (même chemin, en
+ * style chemin) : le proxy le transmet à l'hébergeur en réécrivant Host, la signature reste
+ * valide. Sans adresse publique, le lien est rendu tel quel.
+ */
+export function toPublicUrl(publicEndpoint: string | undefined) {
+  if (!publicEndpoint) return (url: string) => url;
+  const target = new URL(publicEndpoint);
+  return (url: string) => {
+    const signed = new URL(url);
+    signed.protocol = target.protocol;
+    signed.hostname = target.hostname;
+    signed.port = target.port;
+    return signed.toString();
+  };
+}
