@@ -398,7 +398,7 @@ Après les étapes 1 à 3 et la modification des secrets sur le poste (étape 4)
      export RCLONE_CONFIG_RUSTFS_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_RUSTFS_REGION="$S3_REGION"
      export RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID="$(cat /cles/s3_admin_access_key)"
      export RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY="$(cat /cles/s3_admin_secret_key)"
-     export RCLONE_CONFIG_OVH_TYPE=s3 RCLONE_CONFIG_OVH_PROVIDER=Other RCLONE_CONFIG_OVH_FORCE_PATH_STYLE=true
+     export RCLONE_CONFIG_OVH_TYPE=s3 RCLONE_CONFIG_OVH_PROVIDER=Other RCLONE_CONFIG_OVH_FORCE_PATH_STYLE=true RCLONE_CONFIG_OVH_NO_CHECK_BUCKET=true
      export RCLONE_CONFIG_OVH_ENDPOINT=https://s3.gra.io.cloud.ovh.net RCLONE_CONFIG_OVH_REGION=gra
      export RCLONE_CONFIG_OVH_ACCESS_KEY_ID="$(cat /cles/s3_access_key)"
      export RCLONE_CONFIG_OVH_SECRET_ACCESS_KEY="$(cat /cles/s3_secret_key)"

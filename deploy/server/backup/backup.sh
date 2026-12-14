@@ -43,6 +43,8 @@ offsite_files_remote() {
   export RCLONE_CONFIG_HORS_ENDPOINT="${OFFSITE_FILES%/*}"
   export RCLONE_CONFIG_HORS_REGION="${OFFSITE_REGION:-}"
   export RCLONE_CONFIG_HORS_FORCE_PATH_STYLE=true
+  # Bucket créé dans la console : le compte n'a pas le droit d'en créer.
+  export RCLONE_CONFIG_HORS_NO_CHECK_BUCKET=true
   RCLONE_CONFIG_HORS_ACCESS_KEY_ID=$(cat /run/secrets/offsite_access_key)
   RCLONE_CONFIG_HORS_SECRET_ACCESS_KEY=$(cat /run/secrets/offsite_secret_key)
   export RCLONE_CONFIG_HORS_ACCESS_KEY_ID RCLONE_CONFIG_HORS_SECRET_ACCESS_KEY
@@ -184,7 +186,7 @@ case "${1:-}" in
     if [ -r /cles/s3_access_key ]; then
       export RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER=Other
       export RCLONE_CONFIG_DEST_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_DEST_REGION="$S3_REGION"
-      export RCLONE_CONFIG_DEST_FORCE_PATH_STYLE=true
+      export RCLONE_CONFIG_DEST_FORCE_PATH_STYLE=true RCLONE_CONFIG_DEST_NO_CHECK_BUCKET=true
       RCLONE_CONFIG_DEST_ACCESS_KEY_ID=$(cat /cles/s3_access_key)
       RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY=$(cat /cles/s3_secret_key)
       export RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
