@@ -39,7 +39,7 @@
     "@signpdf/placeholder-plain": "^4",
     "@signpdf/signpdf": "^4",
     "@signpdf/utils": "^4",
-    "@simplewebauthn/server": "13.3.3",
+    "@simplewebauthn/server": "14.1.0",
     "@smithy/signature-v4": "^5.7.5",
     "better-auth": "^1.7.29",
     "bullmq": "^6.7.10",
