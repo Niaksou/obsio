@@ -73,7 +73,7 @@ Ce document contient la liste de contrôle à appliquer à chaque ajout, puis l'
 
 - Connexion sans mot de passe ni TOTP par une passkey WebAuthn (plugin passkey de Better Auth, `apps/api/src/auth/passkey.ts`). L'appareil (clé privée qui ne le quitte pas) et la vérification de l'utilisateur (biométrie ou code de l'appareil) font deux facteurs résistants au hameçonnage (ASVS 6.6, 6.7).
 - Ajout seulement depuis une session déjà protégée par la double authentification (sinon `TWO_FACTOR_REQUIRED`) ; le TOTP reste obligatoire et sert de solution de secours.
-- Vérification de l'utilisateur exigée à l'ajout et à chaque connexion (indicateur UV de l'authentificateur, refus `PASSKEY_USER_VERIFICATION_REQUIRED`) ; passkey liée au domaine du front (`rpID`), réponse vérifiée contre l'origine exacte de `WEB_URL`, jamais contre l'en-tête `Origin` ; défi à usage unique valable 5 minutes ; compteur de signatures mis à jour.
+- Vérification de l'utilisateur exigée à l'ajout et à chaque connexion (indicateur UV de l'authentificateur : refus par better-auth, `FAILED_TO_VERIFY_REGISTRATION` ou `AUTHENTICATION_FAILED`, et notre contrôle `PASSKEY_USER_VERIFICATION_REQUIRED` en seconde ligne) ; passkey liée au domaine du front (`rpID`), réponse vérifiée contre l'origine exacte de `WEB_URL`, jamais contre l'en-tête `Origin` ; défi à usage unique valable 5 minutes ; compteur de signatures mis à jour.
 - Seule la clé publique est stockée (table `passkey`, sans `organisation_id`, comme les autres tables de Better Auth). Liste et retrait sur la page « Mon compte » ; ajout, retrait et connexion journalisés.
 - 10 essais de connexion par passkey par 5 minutes et par adresse IP. WebAuthn exige HTTPS (ou `localhost`) : pas de passkey en `pnpm dev:lan` depuis un téléphone.
 

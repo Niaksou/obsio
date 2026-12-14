@@ -266,6 +266,17 @@ obsio up -d --force-recreate --wait
 
 Les services redémarrent seuls après un redémarrage du serveur. Les migrations de la base passent à chaque démarrage.
 
+Passage de la sauvegarde à un utilisateur sans privilège (décembre 2026), pour un serveur installé avant : le service `backup` tourne sous l'UID 10001, qui doit posséder le dossier des sauvegardes ; le cache de restic, créé par root, est retiré (il se reconstruit à la sauvegarde suivante).
+
+```sh
+cd ~/obsio && git pull
+obsio rm -sf backup
+sudo chown -R 10001:10001 /var/backups/obsio
+sudo docker volume rm obsio-preprod_backup-cache
+obsio up -d --build --wait
+obsio run --rm backup maintenant
+```
+
 ## Journaux hors du serveur (Better Stack)
 
 Les journaux de tous les conteneurs partent vers Better Stack, en Allemagne : ils restent consultables si le serveur tombe, et quelqu'un qui en prendrait le contrôle ne pourrait pas effacer ses traces.
@@ -393,7 +404,7 @@ Après les étapes 1 à 3 et la modification des secrets sur le poste (étape 4)
 3. Copier les fichiers de RustFS vers OVH, avec le compte principal de RustFS d'un côté et le nouveau compte de l'application de l'autre (adresse et région d'OVH à adapter) :
 
    ```sh
-   obsio run --rm --entrypoint sh -v /etc/obsio/secrets:/cles:ro backup -c '
+   obsio run --rm --user root --entrypoint sh -v /etc/obsio/secrets:/cles:ro backup -c '
      export RCLONE_CONFIG_RUSTFS_TYPE=s3 RCLONE_CONFIG_RUSTFS_PROVIDER=Other RCLONE_CONFIG_RUSTFS_FORCE_PATH_STYLE=true
      export RCLONE_CONFIG_RUSTFS_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_RUSTFS_REGION="$S3_REGION"
      export RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID="$(cat /cles/s3_admin_access_key)"
@@ -511,7 +522,7 @@ obsio exec -T postgres pg_restore -U postgres -d obsio --clean --if-exists < /va
 Remettre les fichiers dans le bucket, avec le compte de l'application (les fichiers déjà présents et identiques ne sont pas recopiés) :
 
 ```sh
-obsio run --rm --entrypoint sh -v /var/backups/obsio/restauration:/restauration:ro \
+obsio run --rm --user root --entrypoint sh -v /var/backups/obsio/restauration:/restauration:ro \
   -v /etc/obsio/secrets:/cles:ro backup -c '
   export RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER=Other RCLONE_CONFIG_DEST_FORCE_PATH_STYLE=true
   export RCLONE_CONFIG_DEST_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_DEST_REGION="$S3_REGION"
@@ -527,12 +538,14 @@ Avec les fichiers chez OVH (`OFFSITE_FILES`), ils se restaurent depuis la copie 
 ```sh
 obsio run --rm backup rclone lsf --dirs-only chiffre:supprimes      # jours disponibles
 # Secrets du serveur montés en /cles : remote « dest », le bucket avec le compte de l'application.
-obsio run --rm -v /etc/obsio/secrets:/cles:ro backup rclone copy chiffre:courant dest:obsio-preprod
+obsio run --rm --user root -v /etc/obsio/secrets:/cles:ro backup rclone copy chiffre:courant dest:obsio-preprod
 # puis, pour chaque jour postérieur à la date visée :
-obsio run --rm -v /etc/obsio/secrets:/cles:ro backup rclone copy chiffre:supprimes/AAAA-MM-JJ dest:obsio-preprod
+obsio run --rm --user root -v /etc/obsio/secrets:/cles:ro backup rclone copy chiffre:supprimes/AAAA-MM-JJ dest:obsio-preprod
 ```
 
 Remplacer `obsio-preprod` par la valeur de `S3_BUCKET`.
+
+Le service `backup` tourne sous un utilisateur sans privilège (UID 10001) ; `--user root` ne sert qu'à lire les secrets du serveur (`/etc/obsio/secrets`, réservé à root), sans aucune capacité Linux.
 
 Dans les deux cas, suivre ensuite « Après une restauration : supprimer à nouveau ».
 

@@ -1,3 +1,5 @@
 # Faux positifs de gitleaks (empreinte affichée par `gitleaks git --redact -v`), un par ligne.
 # Valeur d'exemple de BETTER_AUTH_SECRET dans .env.example (« remplacer-par-une-valeur-… »).
 435def2736e4e0ab8bf5f285a8cc72db45a44e62:.env.example:generic-api-key:42
+# Clé « auth » d'un abonnement Web Push fictif dans le test des notifications (aucun secret réel).
+5c395e91198e2a0051c3de078ff463182a6a1f92:apps/api/test/push.test.ts:generic-api-key:33

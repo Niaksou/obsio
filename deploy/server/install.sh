@@ -104,7 +104,8 @@ if [ -z "$(swapon --show)" ]; then
 fi
 
 echo "== Sauvegardes"
-install -m 0700 -d /var/backups/obsio
+# Propriétaire : l'utilisateur du service backup (UID 10001, deploy/server/backup/Dockerfile).
+install -m 0700 -o 10001 -g 10001 -d /var/backups/obsio
 
 echo "== sudo"
 # Mot de passe exigé pour sudo : une clé SSH volée ne suffit plus à administrer le serveur.
