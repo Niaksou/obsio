@@ -16,7 +16,9 @@ header Access-Control-Allow-Origin {$PUBLIC_URL}
 header Vary Origin
 handle {
 	reverse_proxy {$S3_UPSTREAM} {
-		header_up Host {upstream_hostport}
+		# Nom d'hôte sans le port : le lien est signé pour « s3.gra.io.cloud.ovh.net », et
+		# {upstream_hostport} y ajouterait « :443 », ce qui fausse la signature.
+		header_up Host {http.reverse_proxy.upstream.host}
 		header_down -Access-Control-Allow-Origin
 		header_down -Access-Control-Allow-Methods
 		header_down -Access-Control-Allow-Headers
