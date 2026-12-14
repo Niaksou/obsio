@@ -22,7 +22,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL}
 
   # Migrations seulement : le bucket et les comptes se créent dans la console d'OVH, avec les
-  # politiques affichées par node dist/cli/storage-policies.js.
+  # politiques affichées par pnpm --filter @obsio/api storage:policies <bucket>.
   setup:
     environment: *public-storage
     command: ['node', 'dist/db/migrate.js']
@@ -35,3 +35,11 @@ services:
   web:
     environment:
       STORAGE_ORIGIN: https://${STORAGE_HOST}
+
+  # Copie des fichiers de bucket à bucket, chiffrée par rclone avec son propre mot de passe.
+  backup:
+    secrets: [files_backup_password]
+
+secrets:
+  files_backup_password:
+    file: ${SECRETS_DIR:?SECRETS_DIR manquant}/files_backup_password

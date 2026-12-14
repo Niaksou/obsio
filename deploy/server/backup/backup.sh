@@ -5,7 +5,7 @@
 #      base par restic, qui garde des instantanés datés (7 quotidiens, 4 hebdomadaires, 3 mensuels) ;
 #      les fichiers du bucket (compte du stockage en lecture seule) :
 #      - avec OFFSITE_FILES (fichiers chez OVH Object Storage) : copiés directement de bucket à
-#        bucket, chiffrés par rclone (mot de passe restic_password), sans passer par le disque ;
+#        bucket, chiffrés par rclone (secret files_backup_password), sans passer par le disque ;
 #        un fichier remplacé ou retiré du bucket est déplacé dans supprimes/AAAA-MM-JJ, gardé
 #        90 jours ;
 #      - sinon (RustFS sur le serveur) : copiés dans BACKUP_DIR, puis envoyés par restic ;
@@ -36,6 +36,8 @@ export RCLONE_CONFIG_SOURCE_ACCESS_KEY_ID RCLONE_CONFIG_SOURCE_SECRET_ACCESS_KEY
 # « hors » (bucket de sauvegarde, clés offsite_*), et « chiffre » par-dessus, qui chiffre contenu
 # et noms. Restauration : docs/deploiement.md.
 offsite_files_remote() {
+  [ -s /run/secrets/files_backup_password ] ||
+    { echo "Secret files_backup_password vide (deploy/secrets.sh generer)"; return 1; }
   export RCLONE_CONFIG_HORS_TYPE=s3
   export RCLONE_CONFIG_HORS_PROVIDER=Other
   export RCLONE_CONFIG_HORS_ENDPOINT="${OFFSITE_FILES%/*}"
@@ -46,7 +48,7 @@ offsite_files_remote() {
   export RCLONE_CONFIG_HORS_ACCESS_KEY_ID RCLONE_CONFIG_HORS_SECRET_ACCESS_KEY
   export RCLONE_CONFIG_CHIFFRE_TYPE=crypt
   export RCLONE_CONFIG_CHIFFRE_REMOTE="hors:${OFFSITE_FILES##*/}"
-  RCLONE_CONFIG_CHIFFRE_PASSWORD=$(rclone obscure - </run/secrets/restic_password)
+  RCLONE_CONFIG_CHIFFRE_PASSWORD=$(rclone obscure - </run/secrets/files_backup_password)
   export RCLONE_CONFIG_CHIFFRE_PASSWORD
 }
 
@@ -174,8 +176,21 @@ case "${1:-}" in
   maintenant) backup; exit $? ;;
   alerte-test) echo "Essai de l'alerte" >/tmp/essai.log; alert /tmp/essai.log; exit 0 ;;
   # obsio run --rm backup rclone lsf chiffre:supprimes : rclone avec les remotes source (bucket de
-  # l'application, lecture seule) et chiffre (copie chiffrée hors du serveur), pour restaurer.
-  rclone) shift; offsite_files_remote; exec rclone "$@" ;;
+  # l'application, lecture seule) et chiffre (copie chiffrée hors du serveur). Pour restaurer,
+  # monter les secrets du serveur en /cles : remote dest, le bucket avec le compte de l'application.
+  rclone)
+    shift
+    offsite_files_remote || exit 1
+    if [ -r /cles/s3_access_key ]; then
+      export RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER=Other
+      export RCLONE_CONFIG_DEST_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_DEST_REGION="$S3_REGION"
+      export RCLONE_CONFIG_DEST_FORCE_PATH_STYLE=true
+      RCLONE_CONFIG_DEST_ACCESS_KEY_ID=$(cat /cles/s3_access_key)
+      RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY=$(cat /cles/s3_secret_key)
+      export RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+    fi
+    exec rclone "$@"
+    ;;
 esac
 
 [ -e "$BACKUPS/obsio-$(date +%F).dump" ] || backup

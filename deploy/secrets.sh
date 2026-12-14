@@ -16,7 +16,7 @@
 set -eu
 
 # Secrets tirés au hasard, puis secrets fournis par des services externes (laissés vides).
-GENERATED="postgres_password app_owner_password app_user_password redis_password s3_admin_access_key s3_admin_secret_key s3_access_key s3_secret_key s3_backup_access_key s3_backup_secret_key better_auth_secret vapid_private_key restic_password"
+GENERATED="postgres_password app_owner_password app_user_password redis_password s3_admin_access_key s3_admin_secret_key s3_access_key s3_secret_key s3_backup_access_key s3_backup_secret_key better_auth_secret vapid_private_key restic_password files_backup_password"
 # offsite_* : clés du stockage objet qui reçoit la sauvegarde chiffrée (OVH Object Storage).
 EXTERNAL="smtp_password mistral_api_key betterstack_token offsite_access_key offsite_secret_key"
 DERIVED="database_url database_owner_url redis_url"
