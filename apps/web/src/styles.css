@@ -142,6 +142,9 @@ a:hover {
 }
 
 .shell > .main {
+  /* Repère des éléments en position absolue (champs de fichier masqués) : sans lui, ils se
+     placent par rapport à la page, l'allongent et font défiler toute la fenêtre au clic. */
+  position: relative;
   height: 100%;
   overflow-y: auto;
 }
