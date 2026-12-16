@@ -214,9 +214,12 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     '/api/console/support',
     {
       preHandler: requireStaff,
-      schema: { response: { 200: z.array(consoleSupportTicketSchema) } },
+      schema: {
+        querystring: z.object({ q: z.string().trim().max(200).optional() }),
+        response: { 200: z.array(consoleSupportTicketSchema) },
+      },
     },
-    async () => consoleTickets(db),
+    async (request) => consoleTickets(db, request.query.q || undefined),
   );
 
   app.get(

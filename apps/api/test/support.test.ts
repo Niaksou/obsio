@@ -381,6 +381,29 @@ describe('Demandes de support dans la console', () => {
     ]);
   });
 
+  it('cherche dans le sujet et dans tous les messages, chez tous les clients', async () => {
+    const staff = await staffConsole();
+    const a = await openClient('Usine A', 'Alice', 'alice@example.org');
+    const b = await openClient('Usine B', 'Bruno', 'bruno@example.org');
+    const first = (await a.admin.post('/api/support/tickets', ticket('Export PDF'))).json().ticket;
+    await a.admin.post(`/api/support/tickets/${first.id}/messages`, {
+      body: 'Le dossier de preuves sort vide à 100 %.',
+    });
+    await b.admin.post('/api/support/tickets', ticket('Question sur les DOSSIERS'));
+
+    const search = async (q: string) =>
+      (await staff.get(`/api/console/support?q=${encodeURIComponent(q)}`))
+        .json()
+        .map((t: { subject: string }) => t.subject)
+        .sort();
+    expect(await search('dossier')).toEqual(['Export PDF', 'Question sur les DOSSIERS']);
+    expect(await search('100 %')).toEqual(['Export PDF']);
+    // % et _ sont cherchés tels quels, pas comme des jokers.
+    expect(await search('%')).toEqual(['Export PDF']);
+    expect(await search('_')).toEqual([]);
+    expect(await search('')).toHaveLength(2);
+  });
+
   it('reste fermée aux comptes clients et répond 404 pour une demande d’un autre client', async () => {
     const staff = await staffConsole();
     const a = await openClient('Usine A', 'Alice', 'alice@example.org');

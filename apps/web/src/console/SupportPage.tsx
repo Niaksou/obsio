@@ -1,17 +1,20 @@
 import {
   ROLE_LABELS,
   SUPPORT_KIND_LABELS,
+  SUPPORT_KINDS,
   SUPPORT_PRIORITIES,
   SUPPORT_PRIORITY_LABELS,
   SUPPORT_STATUS_LABELS,
   SUPPORT_STATUSES,
   memberRoleSchema,
+  supportKindSchema,
+  supportPrioritySchema,
   supportStatusSchema,
   type ConsoleSupportTicket,
 } from '@obsio/shared';
-import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { ArrowLeft, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Loading } from '../components/Loading.js';
 import { MutationError } from '../components/MutationError.js';
 import { useMe } from '../queries.js';
@@ -24,19 +27,19 @@ import {
   useUpdateSupportTicket,
 } from './api.js';
 import { formatTime, SupportReplyBox, SupportThread } from '../support/SupportThread.js';
+import {
+  applyFilters,
+  awaitsTeam,
+  PERIODS,
+  readFilters,
+  sortTickets,
+  VIEWS,
+  writeFilters,
+  type SupportFilters,
+  type View,
+} from './supportFilters.js';
 
 const iconProps = { size: 18, strokeWidth: 1.5, 'aria-hidden': true } as const;
-
-const FILTERS = {
-  a_traiter: { label: 'À traiter', keep: (t: ConsoleSupportTicket) => t.status !== 'resolue' },
-  resolues: { label: 'Résolues', keep: (t: ConsoleSupportTicket) => t.status === 'resolue' },
-  toutes: { label: 'Toutes', keep: () => true },
-} as const;
-type Filter = keyof typeof FILTERS;
-
-/** Le client attend une réponse : il a écrit en dernier, demande non résolue. */
-export const awaitsTeam = (ticket: ConsoleSupportTicket) =>
-  ticket.lastMessageSide === 'client' && ticket.status !== 'resolue';
 
 /** Demandes qui attendent une réponse de l'équipe, pour le compteur de la barre. */
 export const openTickets = (tickets: ConsoleSupportTicket[]) => tickets.filter(awaitsTeam).length;
@@ -55,15 +58,40 @@ function PriorityBadge({ priority }: { priority: ConsoleSupportTicket['priority'
   );
 }
 
-/** Demandes de tous les clients, la plus récente d'abord. */
+/** Recherche tapée, envoyée à l'API une fois la frappe arrêtée. */
+function useDebounced(value: string, delay = 300) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
+
+/** Demandes de tous les clients, filtrées d'après l'adresse de la page. */
 export function SupportPage() {
-  const { data: tickets, error, isPending } = useSupport();
-  const [filter, setFilter] = useState<Filter>('a_traiter');
+  const [params, setParams] = useSearchParams();
+  const filters = readFilters(params);
+  const [typed, setTyped] = useState(filters.q);
+  const q = useDebounced(typed.trim());
+  const { data: tickets, error, isPending, isFetching } = useSupport(q);
+  const { data: team } = useStaff();
+  const me = useMe().data?.user.id ?? null;
   const navigate = useNavigate();
 
-  if (isPending) return <Loading />;
-  if (error) return <p className="error">{error.message}</p>;
-  const shown = tickets.filter(FILTERS[filter].keep);
+  const update = (changes: Partial<SupportFilters>) =>
+    setParams(writeFilters({ ...filters, q, ...changes }), { replace: true });
+  // La recherche rejoint l'adresse une fois envoyée.
+  useEffect(() => {
+    if (q !== filters.q) setParams(writeFilters({ ...filters, q }), { replace: true });
+  }, [q, filters, setParams]);
+
+  const clients = [
+    ...new Map((tickets ?? []).map((t) => [t.organisationId, t.organisationName])),
+  ].sort((a, b) => a[1].localeCompare(b[1], 'fr'));
+  const shown = tickets ? sortTickets(applyFilters(tickets, filters, me)) : [];
+  const filtered =
+    !!q || filters.client || filters.kind || filters.priority || filters.assignee || filters.days;
 
   return (
     <div className="console-page">
@@ -76,23 +104,164 @@ export function SupportPage() {
           </p>
         </div>
         <div className="segmented segmented-small" role="group" aria-label="Demandes">
-          {(Object.keys(FILTERS) as Filter[]).map((key) => (
+          {(Object.keys(VIEWS) as View[]).map((key) => (
             <button
               key={key}
               type="button"
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
+              aria-pressed={filters.view === key}
+              onClick={() => update({ view: key })}
             >
-              {FILTERS[key].label}
+              {VIEWS[key].label}
             </button>
           ))}
         </div>
       </div>
-      {shown.length === 0 ? (
-        <p className="empty">
-          {filter === 'a_traiter' ? 'Aucune demande à traiter' : 'Aucune demande'}
+
+      <div className="support-filters">
+        <label className="support-search">
+          <span className="visually-hidden">Rechercher</span>
+          <Search {...iconProps} />
+          <input
+            type="search"
+            placeholder="Rechercher dans les sujets et les messages"
+            value={typed}
+            maxLength={200}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </label>
+        <div className="support-presets" role="group" aria-label="Raccourcis">
+          <button
+            type="button"
+            className="quiet"
+            aria-pressed={filters.assignee === 'moi'}
+            onClick={() => update({ assignee: filters.assignee === 'moi' ? null : 'moi' })}
+          >
+            À moi
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            aria-pressed={filters.assignee === 'personne'}
+            onClick={() =>
+              update({ assignee: filters.assignee === 'personne' ? null : 'personne' })
+            }
+          >
+            Non assignées
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            aria-pressed={filters.priority === 'urgente'}
+            onClick={() => update({ priority: filters.priority === 'urgente' ? null : 'urgente' })}
+          >
+            Urgentes
+          </button>
+        </div>
+        <div className="support-selects">
+          <select
+            aria-label="Client"
+            value={filters.client ?? ''}
+            onChange={(event) => update({ client: event.target.value || null })}
+          >
+            <option value="">Tous les clients</option>
+            {clients.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Type"
+            value={filters.kind ?? ''}
+            onChange={(event) =>
+              update({ kind: supportKindSchema.safeParse(event.target.value).data ?? null })
+            }
+          >
+            <option value="">Tous les types</option>
+            {SUPPORT_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {SUPPORT_KIND_LABELS[kind]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Priorité"
+            value={filters.priority ?? ''}
+            onChange={(event) =>
+              update({
+                priority: supportPrioritySchema.safeParse(event.target.value).data ?? null,
+              })
+            }
+          >
+            <option value="">Toutes priorités</option>
+            {SUPPORT_PRIORITIES.map((priority) => (
+              <option key={priority} value={priority}>
+                {SUPPORT_PRIORITY_LABELS[priority]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Suivie par"
+            value={filters.assignee ?? ''}
+            onChange={(event) => update({ assignee: event.target.value || null })}
+          >
+            <option value="">Suivies par tous</option>
+            <option value="moi">Moi</option>
+            <option value="personne">Personne</option>
+            {team
+              ?.filter((member) => member.id !== me)
+              .map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+          </select>
+          <select
+            aria-label="Période"
+            value={filters.days ?? ''}
+            onChange={(event) => update({ days: Number(event.target.value) || null })}
+          >
+            <option value="">Depuis le début</option>
+            {PERIODS.map((days) => (
+              <option key={days} value={days}>
+                Reçues ces {days} jours
+              </option>
+            ))}
+          </select>
+          {filtered && (
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                setTyped('');
+                setParams(
+                  writeFilters({ ...readFilters(new URLSearchParams()), view: filters.view }),
+                  {
+                    replace: true,
+                  },
+                );
+              }}
+            >
+              Effacer les filtres
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isPending && <Loading inline />}
+      {error && <p className="error">{error.message}</p>}
+      {tickets && (
+        <p className="hint" aria-live="polite">
+          {shown.length} demande{shown.length > 1 ? 's' : ''}
+          {isFetching && ' · recherche…'}
         </p>
-      ) : (
+      )}
+      {tickets && shown.length === 0 && (
+        <p className="empty">
+          {filtered ? 'Aucune demande ne correspond' : 'Aucune demande dans cette vue'}
+        </p>
+      )}
+      {shown.length > 0 && (
         <div className="console-table-wrap">
           <table className="console-table">
             <thead>

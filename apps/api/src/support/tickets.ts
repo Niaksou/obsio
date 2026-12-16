@@ -7,7 +7,7 @@ import {
   type SupportTicket,
   type SupportTicketCreate,
 } from '@obsio/shared';
-import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, ilike, or, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Storage } from '../storage.js';
 import { attachmentsOf, saveAttachments, type VerifiedAttachment } from './attachments.js';
@@ -236,7 +236,7 @@ export async function findVisibleTicket(tx: Transaction, viewer: Viewer, ticketI
 
 const assignee = alias(user, 'assignee');
 
-async function consoleRows(tx: Transaction, organisationId: string, ticketId?: string) {
+async function consoleRows(tx: Transaction, organisationId: string, where?: SQL) {
   return (
     tx
       .select({
@@ -254,7 +254,7 @@ async function consoleRows(tx: Transaction, organisationId: string, ticketId?: s
         member,
         and(eq(member.userId, supportTicket.authorId), eq(member.organisationId, organisationId)),
       )
-      .where(ticketId ? eq(supportTicket.id, ticketId) : undefined)
+      .where(where)
       .orderBy(desc(supportTicket.lastMessageAt))
   );
 }
@@ -280,8 +280,33 @@ function toConsoleTicket(
   };
 }
 
-/** Toutes les demandes, de tous les clients, la plus récemment active d'abord. */
-export async function consoleTickets(db: Database): Promise<ConsoleSupportTicket[]> {
+/** Texte cherché tel quel : % et _ ne sont pas des jokers. */
+const containing = (text: string) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+
+/** Demandes dont le sujet ou un message contient le texte (sans tenir compte de la casse). */
+function matching(tx: Transaction, text: string) {
+  const pattern = containing(text);
+  return or(
+    ilike(supportTicket.subject, pattern),
+    exists(
+      tx
+        .select({ id: supportMessage.id })
+        .from(supportMessage)
+        .where(
+          and(eq(supportMessage.ticketId, supportTicket.id), ilike(supportMessage.body, pattern)),
+        ),
+    ),
+  );
+}
+
+/**
+ * Toutes les demandes, de tous les clients, la plus récemment active d'abord ; avec `search`,
+ * seulement celles dont le sujet ou un message contient ce texte.
+ */
+export async function consoleTickets(
+  db: Database,
+  search?: string,
+): Promise<ConsoleSupportTicket[]> {
   const organisations = await db
     .select({ id: organisation.id, name: organisation.name })
     .from(organisation)
@@ -289,7 +314,7 @@ export async function consoleTickets(db: Database): Promise<ConsoleSupportTicket
   const tickets: ConsoleSupportTicket[] = [];
   for (const org of organisations) {
     const found = await withOrganisation(db, org.id, async (tx) => ({
-      rows: await consoleRows(tx, org.id),
+      rows: await consoleRows(tx, org.id, search ? matching(tx, search) : undefined),
       counts: await messageCounts(tx),
     }));
     tickets.push(
@@ -309,7 +334,7 @@ export async function consoleTicket(
   const org = await db.query.organisation.findFirst({ where: eq(organisation.id, organisationId) });
   if (!org) return null;
   return withOrganisation(db, org.id, async (tx) => {
-    const [row] = await consoleRows(tx, org.id, ticketId);
+    const [row] = await consoleRows(tx, org.id, eq(supportTicket.id, ticketId));
     if (!row) return null;
     const messages = await threadOf(tx, storage, ticketId);
     return { ticket: toConsoleTicket(row, org, messages.length), messages };

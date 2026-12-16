@@ -101,7 +101,7 @@ function ConsoleShell() {
   const { data: session, isPending } = useConsoleSession();
   const { pathname } = useLocation();
   const watchCount = useWatchCount(!!session?.unlockedUntil);
-  const { data: tickets } = useSupport(!!session?.unlockedUntil);
+  const { data: tickets } = useSupport('', !!session?.unlockedUntil);
   const supportCount = tickets ? openTickets(tickets) : 0;
 
   if (isPending) return <Loading shape="bar" />;

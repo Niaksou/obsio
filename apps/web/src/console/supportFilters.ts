@@ -1,0 +1,100 @@
+import {
+  supportKindSchema,
+  supportPrioritySchema,
+  type ConsoleSupportTicket,
+  type SupportKind,
+  type SupportPriority,
+} from '@obsio/shared';
+
+// Filtres de l'écran Support de la console, lus et écrits dans l'adresse de la page : une vue
+// filtrée se partage par son lien. La recherche dans le texte se fait côté API (paramètre q).
+
+/** Le client attend une réponse : il a écrit en dernier, demande non résolue. */
+export const awaitsTeam = (ticket: ConsoleSupportTicket) =>
+  ticket.lastMessageSide === 'client' && ticket.status !== 'resolue';
+
+export const VIEWS = {
+  a_traiter: { label: 'À traiter', keep: (t: ConsoleSupportTicket) => t.status !== 'resolue' },
+  attente: { label: 'Attendent une réponse', keep: awaitsTeam },
+  resolues: { label: 'Résolues', keep: (t: ConsoleSupportTicket) => t.status === 'resolue' },
+  toutes: { label: 'Toutes', keep: () => true },
+} as const;
+export type View = keyof typeof VIEWS;
+
+export const PERIODS = [7, 30, 90] as const;
+
+export interface SupportFilters {
+  view: View;
+  q: string;
+  client: string | null;
+  kind: SupportKind | null;
+  priority: SupportPriority | null;
+  /** « moi », « personne » ou l'identifiant d'un membre de l'équipe. */
+  assignee: string | null;
+  /** Reçues depuis ce nombre de jours. */
+  days: number | null;
+}
+
+export function readFilters(params: URLSearchParams): SupportFilters {
+  const view = params.get('vue');
+  const days = Number(params.get('periode'));
+  return {
+    view: view && view in VIEWS ? (view as View) : 'a_traiter',
+    q: params.get('q') ?? '',
+    client: params.get('client'),
+    kind: supportKindSchema.safeParse(params.get('type')).data ?? null,
+    priority: supportPrioritySchema.safeParse(params.get('priorite')).data ?? null,
+    assignee: params.get('suivi'),
+    days: (PERIODS as readonly number[]).includes(days) ? days : null,
+  };
+}
+
+/** Paramètres d'adresse des filtres, sans ceux qui ont leur valeur par défaut. */
+export function writeFilters(filters: SupportFilters): URLSearchParams {
+  const entries: [string, string | null][] = [
+    ['vue', filters.view === 'a_traiter' ? null : filters.view],
+    ['q', filters.q.trim() || null],
+    ['client', filters.client],
+    ['type', filters.kind],
+    ['priorite', filters.priority],
+    ['suivi', filters.assignee],
+    ['periode', filters.days ? String(filters.days) : null],
+  ];
+  return new URLSearchParams(entries.filter((entry): entry is [string, string] => !!entry[1]));
+}
+
+/** Demandes qui passent les filtres (hors recherche, faite par l'API). */
+export function applyFilters(
+  tickets: ConsoleSupportTicket[],
+  filters: SupportFilters,
+  me: string | null,
+  now = Date.now(),
+): ConsoleSupportTicket[] {
+  const since = filters.days ? now - filters.days * 86_400_000 : null;
+  return tickets.filter((ticket) => {
+    if (!VIEWS[filters.view].keep(ticket)) return false;
+    if (filters.client && ticket.organisationId !== filters.client) return false;
+    if (filters.kind && ticket.kind !== filters.kind) return false;
+    if (filters.priority && ticket.priority !== filters.priority) return false;
+    if (filters.assignee === 'personne' && ticket.assignee) return false;
+    if (filters.assignee === 'moi' && ticket.assignee?.id !== me) return false;
+    if (
+      filters.assignee &&
+      filters.assignee !== 'moi' &&
+      filters.assignee !== 'personne' &&
+      ticket.assignee?.id !== filters.assignee
+    ) {
+      return false;
+    }
+    if (since !== null && Date.parse(ticket.createdAt) < since) return false;
+    return true;
+  });
+}
+
+/** Ordre de la liste : les urgentes d'abord, puis la plus récemment active. */
+export function sortTickets(tickets: ConsoleSupportTicket[]) {
+  const rank = (t: ConsoleSupportTicket) => (t.priority === 'urgente' ? 0 : 1);
+  return [...tickets].sort(
+    (a, b) => rank(a) - rank(b) || b.lastMessageAt.localeCompare(a.lastMessageAt),
+  );
+}

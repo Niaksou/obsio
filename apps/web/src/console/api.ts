@@ -28,7 +28,12 @@ export const consoleApi = {
     request(z.object({ id: z.uuid() }), 'POST', '/api/console/clients', body),
   saveLicence: (id: string, licence: Licence) =>
     request(z.null(), 'PUT', `/api/console/clients/${id}/licence`, licence),
-  support: () => request(z.array(consoleSupportTicketSchema), 'GET', '/api/console/support'),
+  support: (q = '') =>
+    request(
+      z.array(consoleSupportTicketSchema),
+      'GET',
+      `/api/console/support${q ? `?${new URLSearchParams({ q })}` : ''}`,
+    ),
   staff: () => request(z.array(consoleStaffMemberSchema), 'GET', '/api/console/staff'),
   supportUpload: (organisationId: string, input: SupportUploadRequest) =>
     request(presignedPostSchema, 'POST', `/api/console/support/${organisationId}/uploads`, input),
@@ -61,6 +66,7 @@ export const consoleKeys = {
   usage: (days: number) => ['console', 'usage', String(days)] as const,
   client: (id: string) => ['console', 'client', id] as const,
   support: ['console', 'support'] as const,
+  supportSearch: (q: string) => ['console', 'support', 'liste', q] as const,
   staff: ['console', 'staff'] as const,
   supportTicket: (id: string) => ['console', 'support', id] as const,
 };
@@ -106,8 +112,8 @@ export const useClientDetail = (id: string) =>
   useConsoleQuery(consoleKeys.client(id), () => consoleApi.client(id));
 export const useAudit = () => useConsoleQuery(consoleKeys.audit, consoleApi.audit);
 export const useStaff = () => useConsoleQuery(consoleKeys.staff, consoleApi.staff);
-export const useSupport = (enabled = true) =>
-  useConsoleQuery(consoleKeys.support, consoleApi.support, enabled);
+export const useSupport = (q = '', enabled = true) =>
+  useConsoleQuery(consoleKeys.supportSearch(q), () => consoleApi.support(q), enabled);
 export const useSupportTicket = (organisationId: string, id: string) =>
   useConsoleQuery(consoleKeys.supportTicket(id), () =>
     consoleApi.supportTicket(organisationId, id),
