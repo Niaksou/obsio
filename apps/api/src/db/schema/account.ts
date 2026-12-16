@@ -1,5 +1,6 @@
 import {
   BILLING_PERIODS,
+  INVOICE_STATUSES,
   CONTACT_ROLES,
   LICENCE_PLANS,
   BANNER_LEVELS,
@@ -158,5 +159,36 @@ export const announcementBanner = pgTable(
   (table) => [
     index().on(table.endsAt),
     check('announcement_banner_dates', sql`${table.endsAt} > ${table.startsAt}`),
+  ],
+);
+
+// Suivi des factures, tenu à la main : les factures elles-mêmes sont faites dans l'outil de
+// facturation. Gardées 10 ans (pièces comptables) : annulées, jamais supprimées.
+
+export const invoiceStatus = pgEnum('invoice_status', INVOICE_STATUSES);
+
+export const clientInvoice = pgTable(
+  'client_invoice',
+  {
+    id: id(),
+    clientOrganisationId: uuid('client_organisation_id').notNull(),
+    /** Nom du client à la création : lisible après la suppression de son organisation. */
+    clientName: text('client_name').notNull(),
+    label: text('label').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    plannedOn: date('planned_on', { mode: 'string' }).notNull(),
+    status: invoiceStatus('status').notNull().default('a_envoyer'),
+    number: text('number'),
+    sentOn: date('sent_on', { mode: 'string' }),
+    dueOn: date('due_on', { mode: 'string' }),
+    paidOn: date('paid_on', { mode: 'string' }),
+    note: text('note'),
+    createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [
+    index().on(table.clientOrganisationId),
+    index().on(table.status),
+    check('client_invoice_amount', sql`${table.amountCents} >= 0`),
   ],
 );

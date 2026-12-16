@@ -1,4 +1,12 @@
 import {
+  INVOICE_STATUS_LABELS,
+  INVOICE_STATUSES,
+  invoiceLateness,
+  invoiceStatusSchema,
+  PAYMENT_TERM_DAYS,
+  type ClientInvoice,
+  type ClientInvoiceInput,
+  type InvoiceStatus,
   BILLING_PERIOD_LABELS,
   MAILING_CATEGORY_LABELS,
   type ClientMailing,
@@ -25,7 +33,7 @@ import { MutationError } from '../components/MutationError.js';
 import { formatSize, formatTime } from '../support/SupportThread.js';
 import { consoleApi, useAccountMutation, useClientAccount } from './api.js';
 
-// Fiche commerciale d'un client dans la console : contrat, interlocuteurs, notes internes.
+// Fiche commerciale d'un client dans la console : contrat, facturation, interlocuteurs, notes.
 // Registre de l'éditeur : jamais montré au client ni compris dans son export.
 
 const iconProps = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
@@ -50,6 +58,11 @@ export function AccountSections({ clientId }: { clientId: string }) {
   return (
     <>
       <ContractSection clientId={clientId} contracts={data.contracts} />
+      <InvoicesSection
+        clientId={clientId}
+        invoices={data.invoices}
+        contract={data.contracts[0] ?? null}
+      />
       <ContactsSection clientId={clientId} contacts={data.contacts} />
       <NotesSection clientId={clientId} notes={data.notes} />
       {data.mailings.length > 0 && <MailingsSection mailings={data.mailings} />}
@@ -297,6 +310,278 @@ function ContractForm({
         </label>
       </div>
       {fileError && <p className="error">{fileError}</p>}
+      <MutationError error={save.error} />
+      <div className="console-actions">
+        <button type="submit" disabled={save.isPending}>
+          {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
+        </button>
+        <button type="button" className="quiet" onClick={onDone}>
+          Annuler
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// --- Facturation (suivi à la main : les factures sont faites dans l'outil de facturation)
+
+/** Aujourd'hui à Paris, AAAA-MM-JJ. */
+const parisToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+
+const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+const centsInput = (cents: number) => String(cents / 100).replace('.', ',');
+
+function invoiceDates(invoice: ClientInvoice) {
+  switch (invoice.status) {
+    case 'a_envoyer':
+      return `À envoyer le ${formatDay(invoice.plannedOn)}`;
+    case 'envoyee':
+      return `Envoyée le ${formatDay(invoice.sentOn!)}${invoice.dueOn ? `, échéance le ${formatDay(invoice.dueOn)}` : ''}`;
+    case 'payee':
+      return `Payée le ${formatDay(invoice.paidOn!)}`;
+    case 'annulee':
+      return `Prévue le ${formatDay(invoice.plannedOn)}`;
+  }
+}
+
+function InvoicesSection({
+  clientId,
+  invoices,
+  contract,
+}: {
+  clientId: string;
+  invoices: ClientInvoice[];
+  contract: ClientContract | null;
+}) {
+  const [editing, setEditing] = useState<ClientInvoice | 'new' | null>(null);
+  const today = parisToday();
+  const open = invoices.filter((i) => i.status === 'a_envoyer' || i.status === 'envoyee');
+  const closed = invoices.filter((i) => !open.includes(i));
+  const awaited = invoices
+    .filter((i) => i.status === 'envoyee')
+    .reduce((sum, i) => sum + i.amountCents, 0);
+
+  const row = (invoice: ClientInvoice) => {
+    const late = invoiceLateness(invoice, today);
+    return (
+      <li key={invoice.id} className={late ? 'account-invoice late' : 'account-invoice'}>
+        <div>
+          <span className="account-name">
+            {invoice.label} · {euros.format(invoice.amountCents / 100)} HT
+          </span>
+          <small>
+            <span className={`invoice-status invoice-${invoice.status}`}>
+              {late === 'paiement'
+                ? 'Impayée'
+                : late === 'envoi'
+                  ? 'En retard'
+                  : INVOICE_STATUS_LABELS[invoice.status]}
+            </span>
+            {' · '}
+            {invoiceDates(invoice)}
+            {invoice.number && ` · n° ${invoice.number}`}
+          </small>
+          {invoice.note && <small className="account-text">{invoice.note}</small>}
+        </div>
+        <button
+          type="button"
+          className="quiet icon-only"
+          aria-label={`Modifier ${invoice.label}`}
+          onClick={() => setEditing(invoice)}
+        >
+          <Pencil {...iconProps} />
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <section className="usage-card account-card">
+      <div className="usage-card-head">
+        <h2>Facturation</h2>
+        {!editing && (
+          <button type="button" className="secondary" onClick={() => setEditing('new')}>
+            <Plus {...iconProps} />
+            Facture à suivre
+          </button>
+        )}
+      </div>
+      {awaited > 0 && !editing && (
+        <p className="hint">À encaisser : {euros.format(awaited / 100)} HT</p>
+      )}
+      {editing ? (
+        <InvoiceForm
+          clientId={clientId}
+          invoice={editing === 'new' ? null : editing}
+          contract={contract}
+          onDone={() => setEditing(null)}
+        />
+      ) : open.length > 0 ? (
+        <ul className="account-list">{open.map(row)}</ul>
+      ) : (
+        <p className="hint">Aucune facture à envoyer ni en attente de paiement</p>
+      )}
+      {!editing && closed.length > 0 && (
+        <details className="account-history">
+          <summary>
+            Payées et annulées <span className="count">{closed.length}</span>
+          </summary>
+          <ul className="account-list">{closed.map(row)}</ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function InvoiceForm({
+  clientId,
+  invoice,
+  contract,
+  onDone,
+}: {
+  clientId: string;
+  invoice: ClientInvoice | null;
+  contract: ClientContract | null;
+  onDone: () => void;
+}) {
+  const today = parisToday();
+  const [status, setStatus] = useState<InvoiceStatus>(invoice?.status ?? 'a_envoyer');
+  const [sentOn, setSentOn] = useState(invoice?.sentOn ?? '');
+  const [dueOn, setDueOn] = useState(invoice?.dueOn ?? '');
+  const [paidOn, setPaidOn] = useState(invoice?.paidOn ?? '');
+  const save = useAccountMutation((input: ClientInvoiceInput) =>
+    invoice
+      ? consoleApi.saveInvoice(clientId, invoice.id, input)
+      : consoleApi.addInvoice(clientId, input),
+  );
+  const sent = status === 'envoyee' || status === 'payee';
+
+  function changeStatus(next: InvoiceStatus) {
+    setStatus(next);
+    // Dates proposées : envoi aujourd'hui et échéance à 30 jours, paiement aujourd'hui.
+    if ((next === 'envoyee' || next === 'payee') && !sentOn) {
+      setSentOn(today);
+      if (!dueOn) setDueOn(addDays(today, PAYMENT_TERM_DAYS));
+    }
+    if (next === 'payee' && !paidOn) setPaidOn(today);
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? '').trim();
+    const amount = text('amount').replace(',', '.').replace(/\s/g, '');
+    save.mutate(
+      {
+        label: text('label'),
+        amountCents: Math.round(Number(amount) * 100),
+        plannedOn: text('plannedOn'),
+        status,
+        number: text('number') || null,
+        sentOn: sent ? sentOn || null : null,
+        dueOn: sent ? dueOn || null : null,
+        paidOn: status === 'payee' ? paidOn || null : null,
+        note: text('note') || null,
+      },
+      { onSuccess: onDone },
+    );
+  }
+
+  const defaultAmount =
+    invoice != null
+      ? centsInput(invoice.amountCents)
+      : contract?.priceCents != null
+        ? centsInput(contract.priceCents)
+        : '';
+
+  return (
+    <form className="console-form account-form" onSubmit={onSubmit}>
+      <div className="console-fields">
+        <label className="wide">
+          Libellé
+          <input
+            name="label"
+            required
+            maxLength={200}
+            defaultValue={invoice?.label ?? `Abonnement ${today.slice(0, 4)}`}
+          />
+        </label>
+        <label>
+          Montant HT (€)
+          <input
+            name="amount"
+            required
+            inputMode="decimal"
+            pattern="[0-9\s]+([,.][0-9]{1,2})?"
+            defaultValue={defaultAmount}
+          />
+        </label>
+        <label>
+          À envoyer le
+          <input type="date" name="plannedOn" required defaultValue={invoice?.plannedOn ?? today} />
+        </label>
+        <label>
+          État
+          <select
+            value={status}
+            onChange={(event) => changeStatus(invoiceStatusSchema.parse(event.target.value))}
+          >
+            {INVOICE_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {INVOICE_STATUS_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          N° de facture
+          <input
+            name="number"
+            maxLength={50}
+            placeholder="Celui de l’outil de facturation"
+            defaultValue={invoice?.number ?? ''}
+          />
+        </label>
+        {sent && (
+          <>
+            <label>
+              Envoyée le
+              <input
+                type="date"
+                required
+                value={sentOn}
+                onChange={(event) => setSentOn(event.target.value)}
+              />
+            </label>
+            <label>
+              Échéance de paiement
+              <input
+                type="date"
+                min={sentOn || undefined}
+                value={dueOn}
+                onChange={(event) => setDueOn(event.target.value)}
+              />
+            </label>
+          </>
+        )}
+        {status === 'payee' && (
+          <label>
+            Payée le
+            <input
+              type="date"
+              required
+              value={paidOn}
+              onChange={(event) => setPaidOn(event.target.value)}
+            />
+          </label>
+        )}
+        <label className="wide">
+          Note
+          <textarea name="note" rows={2} maxLength={2000} defaultValue={invoice?.note ?? ''} />
+        </label>
+      </div>
       <MutationError error={save.error} />
       <div className="console-actions">
         <button type="submit" disabled={save.isPending}>

@@ -25,6 +25,7 @@ function client(
     ocrPagesThisMonth: 10,
     lastLoginAt: '2026-11-12T08:00:00Z',
     contract: null,
+    openInvoices: [],
     ...changes,
   } satisfies ConsoleClient;
 }
@@ -77,6 +78,41 @@ describe('à surveiller', () => {
     expect(reasons).toEqual([
       'Fini : Contrat fini depuis 10 jours, sans nouveau contrat',
       'Proche : Contrat fini dans 30 jours',
+    ]);
+  });
+
+  it('signale une facture à envoyer à sa date et une facture impayée après son échéance', () => {
+    const invoice = (
+      label: string,
+      status: 'a_envoyer' | 'envoyee',
+      plannedOn: string,
+      dueOn: string | null = null,
+    ) => ({ id: crypto.randomUUID(), label, amountCents: 100_000, status, plannedOn, dueOn });
+    const reasons = watchItems(
+      [
+        client('Plus tard', {
+          openInvoices: [invoice('Abonnement 2027', 'a_envoyer', '2026-12-01')],
+        }),
+        client('Ce jour', {
+          openInvoices: [invoice('Abonnement 2027', 'a_envoyer', '2026-11-13')],
+        }),
+        client('Dans les temps', {
+          openInvoices: [invoice('Abonnement 2026', 'envoyee', '2026-10-01', '2026-11-13')],
+        }),
+        client('Impayé', {
+          openInvoices: [
+            invoice('Abonnement 2026', 'envoyee', '2026-10-01', '2026-10-31'),
+            invoice('Formation', 'a_envoyer', '2026-11-10'),
+          ],
+        }),
+      ],
+      now,
+    )
+      .filter((item) => item.group === 'facture')
+      .map((item) => `${item.client.name} : ${item.reason}`);
+    expect(reasons).toEqual([
+      'Impayé : Abonnement 2026 impayée depuis 13 jours · Formation à envoyer depuis 3 jours',
+      'Ce jour : Abonnement 2027 à envoyer aujourd’hui',
     ]);
   });
 });

@@ -4,13 +4,14 @@ import {
   type ClientContract,
   type clientContactInputSchema,
   type clientContractInputSchema,
+  type clientInvoiceInputSchema,
   type orderFormInputSchema,
 } from '@obsio/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { clientMailings } from '../announcements/mailings.js';
 import type { Database } from '../db/client.js';
-import { clientContact, clientContract, clientNote } from '../db/schema/index.js';
+import { clientContact, clientContract, clientInvoice, clientNote } from '../db/schema/index.js';
 import { verifiedContentType, type FileCheckDependencies } from '../file-signature.js';
 import type { Storage } from '../storage.js';
 
@@ -53,7 +54,7 @@ export async function clientAccount(
   storage: Storage,
   organisationId: string,
 ): Promise<ClientAccount> {
-  const [contacts, contracts, notes, mailings] = await Promise.all([
+  const [contacts, contracts, notes, mailings, invoices] = await Promise.all([
     db
       .select()
       .from(clientContact)
@@ -70,6 +71,17 @@ export async function clientAccount(
       .where(eq(clientNote.clientOrganisationId, organisationId))
       .orderBy(desc(clientNote.createdAt)),
     clientMailings(db, organisationId),
+    db
+      .select()
+      .from(clientInvoice)
+      .where(eq(clientInvoice.clientOrganisationId, organisationId))
+      // À envoyer d'abord (la plus proche en tête), puis les autres, la plus récente en tête.
+      .orderBy(
+        sql`case when ${clientInvoice.status} = 'a_envoyer' then 0 else 1 end`,
+        sql`case when ${clientInvoice.status} = 'a_envoyer' then ${clientInvoice.plannedOn} end`,
+        desc(clientInvoice.plannedOn),
+        desc(clientInvoice.createdAt),
+      ),
   ]);
   return {
     contacts: contacts.map((row) => ({
@@ -89,6 +101,44 @@ export async function clientAccount(
       body: row.body,
     })),
     mailings,
+    invoices: invoices.map((row) => ({
+      id: row.id,
+      label: row.label,
+      amountCents: row.amountCents,
+      plannedOn: row.plannedOn,
+      status: row.status,
+      number: row.number,
+      sentOn: row.sentOn,
+      dueOn: row.dueOn,
+      paidOn: row.paidOn,
+      note: row.note,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    })),
+  };
+}
+
+export const invoiceOf = (db: Database, organisationId: string, id: string) =>
+  db
+    .select()
+    .from(clientInvoice)
+    .where(and(eq(clientInvoice.id, id), eq(clientInvoice.clientOrganisationId, organisationId)))
+    .then((rows) => rows[0]);
+
+/** Colonnes d'une facture ; les dates sans objet pour son état sont effacées. */
+export function invoiceValues(input: z.output<typeof clientInvoiceInputSchema>) {
+  const sent = input.status === 'envoyee' || input.status === 'payee';
+  return {
+    label: input.label,
+    amountCents: input.amountCents,
+    plannedOn: input.plannedOn,
+    status: input.status,
+    number: input.number,
+    sentOn: sent || input.status === 'annulee' ? input.sentOn : null,
+    dueOn: sent || input.status === 'annulee' ? input.dueOn : null,
+    paidOn: input.status === 'payee' ? input.paidOn : null,
+    note: input.note,
+    updatedAt: new Date(),
   };
 }
 

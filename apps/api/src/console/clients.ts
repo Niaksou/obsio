@@ -7,11 +7,12 @@ import {
   type Licence,
   type OnboardingStep,
 } from '@obsio/shared';
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, max, sql } from 'drizzle-orm';
 import { withOrganisation, type Database } from '../db/client.js';
 import {
   assignment,
   clientContract,
+  clientInvoice,
   equipment,
   floor,
   invitation,
@@ -102,6 +103,31 @@ export async function listClients(db: Database, only?: string): Promise<ConsoleC
     }
   }
 
+  // Factures pas encore payées (à envoyer ou envoyées), pour « À surveiller ».
+  const invoices = new Map<string, ConsoleClient['openInvoices']>();
+  for (const row of await db
+    .select({
+      organisationId: clientInvoice.clientOrganisationId,
+      id: clientInvoice.id,
+      label: clientInvoice.label,
+      amountCents: clientInvoice.amountCents,
+      status: clientInvoice.status,
+      plannedOn: clientInvoice.plannedOn,
+      dueOn: clientInvoice.dueOn,
+    })
+    .from(clientInvoice)
+    .where(
+      and(
+        inArray(clientInvoice.status, ['a_envoyer', 'envoyee']),
+        only ? eq(clientInvoice.clientOrganisationId, only) : undefined,
+      ),
+    )
+    .orderBy(asc(clientInvoice.plannedOn))) {
+    const { organisationId, status, ...invoice } = row;
+    if (status !== 'a_envoyer' && status !== 'envoyee') continue;
+    invoices.set(organisationId, [...(invoices.get(organisationId) ?? []), { ...invoice, status }]);
+  }
+
   const clients: ConsoleClient[] = [];
   for (const org of organisations) {
     const figures = await organisationFigures(db, org);
@@ -117,6 +143,7 @@ export async function listClients(db: Database, only?: string): Promise<ConsoleC
       pendingInvitations: pending.get(org.id) ?? 0,
       lastLoginAt: lastLogin ? lastLogin.toISOString() : null,
       contract: contracts.get(org.id) ?? null,
+      openInvoices: invoices.get(org.id) ?? [],
     });
   }
   return clients;

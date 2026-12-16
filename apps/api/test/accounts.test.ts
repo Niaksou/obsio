@@ -210,4 +210,82 @@ describe('Registre commercial de la console', () => {
     await expect(ctx.db.execute(sql`delete from client_contract`)).rejects.toThrow();
     await expect(ctx.db.execute(sql`update client_note set body = 'x'`)).rejects.toThrow();
   });
+
+  it('suit les factures jusqu’au paiement, sans jamais les supprimer', async () => {
+    const staff = await staffConsole();
+    const a = await openClient('Usine A', 'Alice', 'alice@a.fr');
+    const b = await openClient('Usine B', 'Bruno', 'bruno@b.fr');
+    const invoice = {
+      label: 'Abonnement 2027',
+      amountCents: 180_000,
+      plannedOn: '2027-01-01',
+      status: 'a_envoyer',
+      number: '',
+      sentOn: null,
+      dueOn: null,
+      paidOn: null,
+      note: '',
+    };
+    const created = await staff.post(`/api/console/clients/${a.organisationId}/factures`, invoice);
+    expect(created.statusCode).toBe(201);
+    const [first] = created.json().invoices;
+    expect(first).toMatchObject({ label: 'Abonnement 2027', status: 'a_envoyer', number: null });
+
+    // Envoyée sans date d'envoi : refusée.
+    const missing = await staff.put(
+      `/api/console/clients/${a.organisationId}/factures/${first.id}`,
+      {
+        ...invoice,
+        status: 'envoyee',
+      },
+    );
+    expect(missing.statusCode).toBe(400);
+    const sent = await staff.put(`/api/console/clients/${a.organisationId}/factures/${first.id}`, {
+      ...invoice,
+      status: 'envoyee',
+      number: 'F-2027-001',
+      sentOn: '2027-01-02',
+      dueOn: '2027-02-01',
+    });
+    expect(sent.json().invoices[0]).toMatchObject({ status: 'envoyee', dueOn: '2027-02-01' });
+
+    // La liste des clients la montre tant qu'elle n'est pas payée.
+    const listed = (await staff.get('/api/console/clients')).json();
+    const clientA = listed.find((c: { id: string }) => c.id === a.organisationId);
+    expect(clientA.openInvoices).toEqual([
+      expect.objectContaining({ status: 'envoyee', dueOn: '2027-02-01', amountCents: 180_000 }),
+    ]);
+
+    // Une facture d'un client ne se modifie pas par la fiche d'un autre.
+    const foreign = await staff.put(
+      `/api/console/clients/${b.organisationId}/factures/${first.id}`,
+      { ...invoice, status: 'annulee' },
+    );
+    expect(foreign.statusCode).toBe(404);
+
+    const paid = await staff.put(`/api/console/clients/${a.organisationId}/factures/${first.id}`, {
+      ...invoice,
+      status: 'payee',
+      number: 'F-2027-001',
+      sentOn: '2027-01-02',
+      dueOn: '2027-02-01',
+      paidOn: '2027-01-20',
+    });
+    expect(paid.json().invoices[0]).toMatchObject({ status: 'payee', paidOn: '2027-01-20' });
+    const after = (await staff.get('/api/console/clients')).json();
+    expect(after.find((c: { id: string }) => c.id === a.organisationId).openInvoices).toEqual([]);
+
+    const logged = await owner.db.execute<{ action: string }>(
+      sql`select action from console_audit where action like 'client.facture.%' order by created_at`,
+    );
+    expect(logged.rows.map((row) => row.action)).toEqual([
+      'client.facture.ajoutee',
+      'client.facture.modifiee',
+      'client.facture.modifiee',
+    ]);
+    await expect(ctx.db.execute(sql`delete from client_invoice`)).rejects.toThrow();
+    expect(
+      (await a.admin.post(`/api/console/clients/${a.organisationId}/factures`, invoice)).statusCode,
+    ).toBe(404);
+  });
 });

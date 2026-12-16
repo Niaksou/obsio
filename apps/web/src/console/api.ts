@@ -1,5 +1,6 @@
 import {
   clientAccountSchema,
+  type ClientInvoiceInput,
   consoleBannerSchema,
   type BannerInput,
   mailingAudienceSchema,
@@ -102,6 +103,10 @@ export const consoleApi = {
   trialMailing: (body: MailingInput) =>
     request(z.null(), 'POST', '/api/console/emails/essai', body),
   sendMailing: (body: MailingInput) => request(mailingSchema, 'POST', '/api/console/emails', body),
+  addInvoice: (id: string, body: ClientInvoiceInput) =>
+    request(clientAccountSchema, 'POST', `/api/console/clients/${id}/factures`, body),
+  saveInvoice: (id: string, invoiceId: string, body: ClientInvoiceInput) =>
+    request(clientAccountSchema, 'PUT', `/api/console/clients/${id}/factures/${invoiceId}`, body),
   addNote: (id: string, body: string) =>
     request(clientAccountSchema, 'POST', `/api/console/clients/${id}/notes`, { body }),
   updateSupportTicket: (organisationId: string, id: string, body: ConsoleSupportUpdate) =>

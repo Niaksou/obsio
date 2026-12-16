@@ -2,6 +2,7 @@ import {
   clientAccountSchema,
   clientContactInputSchema,
   clientContractInputSchema,
+  clientInvoiceInputSchema,
   clientNoteInputSchema,
   ORDER_FORM_MAX_BYTES,
   orderFormUploadSchema,
@@ -15,20 +16,28 @@ import type { FileScanner } from '../antivirus.js';
 import type { Guards } from '../auth/guards.js';
 import { audit } from '../console/staff.js';
 import type { Database } from '../db/client.js';
-import { clientContact, clientContract, clientNote, organisation } from '../db/schema/index.js';
+import {
+  clientContact,
+  clientContract,
+  clientInvoice,
+  clientNote,
+  organisation,
+} from '../db/schema/index.js';
 import type { Storage } from '../storage.js';
 import {
   clientAccount,
   contactOf,
   contractOf,
   contractValues,
+  invoiceOf,
+  invoiceValues,
   OrderFormError,
   orderFormUpload,
   verifyOrderForm,
 } from './account.js';
 
 // Registre commercial de l'éditeur dans la fiche d'un client de la console : interlocuteurs,
-// contrats, notes internes. Équipe Obsio seulement (requireStaff) ; chaque écriture est inscrite
+// contrats, factures, notes internes. Équipe Obsio seulement (requireStaff) ; chaque écriture est inscrite
 // dans console_audit, sans données personnelles ni texte de note.
 
 const messageSchema = z.object({ message: z.string() });
@@ -289,6 +298,73 @@ export const accountRoutes: FastifyPluginAsyncZod<{
         details: { note: created!.id },
       });
       return reply.code(201).send(await clientAccount(db, storage, id));
+    },
+  );
+
+  // --- Factures : suivi à la main (annulées, jamais supprimées)
+
+  app.post(
+    `${base}/factures`,
+    {
+      preHandler: requireStaff,
+      schema: {
+        params,
+        body: clientInvoiceInputSchema,
+        response: { 201: clientAccountSchema, ...notFound },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params;
+      const name = await existing(reply, id);
+      if (!name) return reply;
+      const [created] = await db
+        .insert(clientInvoice)
+        .values({
+          ...invoiceValues(request.body),
+          clientOrganisationId: id,
+          clientName: name,
+          createdBy: request.user!.id,
+        })
+        .returning({ id: clientInvoice.id });
+      await audit(db, {
+        actorId: request.user!.id,
+        action: 'client.facture.ajoutee',
+        organisationId: id,
+        details: { facture: created!.id, etat: request.body.status },
+      });
+      return reply.code(201).send(await clientAccount(db, storage, id));
+    },
+  );
+
+  app.put(
+    `${base}/factures/:itemId`,
+    {
+      preHandler: requireStaff,
+      schema: {
+        params: itemParams,
+        body: clientInvoiceInputSchema,
+        response: { 200: clientAccountSchema, ...notFound },
+      },
+    },
+    async (request, reply) => {
+      const { id, itemId } = request.params;
+      const before = await invoiceOf(db, id, itemId);
+      if (!before) return reply.code(404).send({ message: 'Facture introuvable' });
+      await db
+        .update(clientInvoice)
+        .set(invoiceValues(request.body))
+        .where(eq(clientInvoice.id, itemId));
+      await audit(db, {
+        actorId: request.user!.id,
+        action: 'client.facture.modifiee',
+        organisationId: id,
+        details: {
+          facture: itemId,
+          etat: { avant: before.status, apres: request.body.status },
+          montant: { avant: before.amountCents, apres: request.body.amountCents },
+        },
+      });
+      return clientAccount(db, storage, id);
     },
   );
 };

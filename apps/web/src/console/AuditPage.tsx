@@ -1,4 +1,6 @@
 import {
+  INVOICE_STATUS_LABELS,
+  type InvoiceStatus,
   LICENCE_PLAN_LABELS,
   SUPPORT_PRIORITY_LABELS,
   SUPPORT_STATUS_LABELS,
@@ -29,6 +31,8 @@ const ACTIONS: Record<string, string> = {
   'client.contrat.modifie': 'Contrat modifié',
   'client.note.ajoutee': 'Note interne ajoutée',
   'client.export': 'Données exportées',
+  'client.facture.ajoutee': 'Facture ajoutée au suivi',
+  'client.facture.modifiee': 'Facture mise à jour',
   'client.double_authentification': 'Double authentification réinitialisée',
   'clients.email.envoye': 'E-mail envoyé aux clients',
   'bandeau.cree': 'Bandeau publié',
@@ -126,12 +130,21 @@ function MailingDetails({ entry }: { entry: ConsoleAuditEntry }) {
 
 /** Registre commercial : seulement ce qui change sur un contrat, jamais de donnée personnelle. */
 function AccountDetails({ entry }: { entry: ConsoleAuditEntry }) {
-  const { formule, fin, bonDeCommande } = entry.details as {
+  const { formule, fin, bonDeCommande, etat } = entry.details as {
     formule?: unknown;
     fin?: unknown;
     bonDeCommande?: boolean;
+    etat?: unknown;
   };
   const items: string[] = [];
+  const invoiceState = (raw: unknown) => INVOICE_STATUS_LABELS[raw as InvoiceStatus] ?? String(raw);
+  if (entry.action === 'client.facture.ajoutee') items.push(invoiceState(etat));
+  if (entry.action === 'client.facture.modifiee' && etat && typeof etat === 'object') {
+    const change = etat as Change;
+    if (change.avant !== change.apres) {
+      items.push(`${invoiceState(change.avant)} → ${invoiceState(change.apres)}`);
+    }
+  }
   if (entry.action === 'client.contrat.ajoute') {
     items.push(`Formule ${value('plan', formule)}, fin : ${endLabel(fin)}`);
   } else if (entry.action === 'client.contrat.modifie' && fin && typeof fin === 'object') {

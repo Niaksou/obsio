@@ -1502,3 +1502,46 @@ button.secondary.support-mine[aria-pressed='true']:hover:not(:disabled) {
   background: var(--surface-tint);
   border-radius: var(--radius);
 }
+
+/* --- Facturation : une ligne par facture, son état en couleur, retard en rouge */
+
+.account-list > li.account-invoice {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.account-invoice > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.account-invoice .account-name {
+  font-variant-numeric: tabular-nums;
+}
+
+.account-invoice button.icon-only {
+  min-height: 32px;
+  padding: 6px;
+}
+
+.invoice-status {
+  font-weight: 500;
+}
+
+.invoice-a_envoyer {
+  color: var(--pending);
+}
+
+.invoice-envoyee {
+  color: var(--cobalt);
+}
+
+.invoice-payee {
+  color: var(--done);
+}
+
+.account-invoice.late .invoice-status {
+  color: var(--danger);
+}

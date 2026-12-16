@@ -5,6 +5,7 @@ import type { ConsoleClient } from '@obsio/shared';
 export const WATCH_GROUPS = {
   licence: 'Licences à renouveler',
   contrat: 'Contrats à renouveler',
+  facture: 'Factures en retard',
   silence: 'Clients sans connexion',
   plafond: 'Proches d’un plafond',
   echecs: 'Analyses en échec',
@@ -14,6 +15,7 @@ export const WATCH_GROUPS = {
 export const WATCH_RULES: Record<keyof typeof WATCH_GROUPS, string> = {
   licence: 'Échéance sous 30 jours ou lecture seule',
   contrat: 'Contrat sans reconduction tacite, fini sous 60 jours ou déjà fini',
+  facture: 'À envoyer à sa date prévue, ou impayée après son échéance',
   silence: '30 jours sans connexion, ou personne connecté 14 jours après l’ouverture',
   plafond: 'Plafond utilisé à 80 % ou plus',
   echecs: 'Depuis le début du mois',
@@ -92,6 +94,38 @@ export function watchItems(clients: ConsoleClient[], now = Date.now()): WatchIte
           rank: left,
         });
       }
+    }
+
+    // Factures : à envoyer dès la date prévue, à relancer après l'échéance.
+    const late = client.openInvoices
+      .map((invoice) => {
+        if (invoice.status === 'a_envoyer') {
+          const left = daysUntil(invoice.plannedOn, now);
+          return left <= 0
+            ? {
+                rank: left,
+                text:
+                  left === 0
+                    ? `${invoice.label} à envoyer aujourd’hui`
+                    : `${invoice.label} à envoyer depuis ${plural(-left, 'jour')}`,
+              }
+            : null;
+        }
+        if (!invoice.dueOn) return null;
+        const left = daysUntil(invoice.dueOn, now);
+        return left < 0
+          ? { rank: left, text: `${invoice.label} impayée depuis ${plural(-left, 'jour')}` }
+          : null;
+      })
+      .filter((entry): entry is { rank: number; text: string } => entry !== null)
+      .sort((a, b) => a.rank - b.rank);
+    if (late.length > 0) {
+      items.push({
+        group: 'facture',
+        client,
+        reason: late.map((entry) => entry.text).join(' · '),
+        rank: late[0]!.rank,
+      });
     }
 
     if (access.access === 'complet') {

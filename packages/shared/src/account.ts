@@ -131,6 +131,84 @@ export const clientNoteSchema = z.object({
 });
 export type ClientNote = z.infer<typeof clientNoteSchema>;
 
+// --- Facturation : suivi à la main (les factures sont faites dans l'outil de facturation)
+
+export const INVOICE_STATUSES = ['a_envoyer', 'envoyee', 'payee', 'annulee'] as const;
+export const invoiceStatusSchema = z.enum(INVOICE_STATUSES);
+export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>;
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  a_envoyer: 'À envoyer',
+  envoyee: 'Envoyée',
+  payee: 'Payée',
+  annulee: 'Annulée',
+};
+
+/** Délai de paiement par défaut, proposé à l'envoi (jours). */
+export const PAYMENT_TERM_DAYS = 30;
+
+export const clientInvoiceInputSchema = z
+  .object({
+    /** Ce qui est facturé, par exemple « Abonnement 2027 ». */
+    label: z.string().trim().min(1, 'Libellé requis').max(200),
+    /** Montant hors taxes en centimes. */
+    amountCents: z.number().int().min(0).max(100_000_000),
+    /** Date à laquelle la facture doit partir. */
+    plannedOn: day,
+    status: invoiceStatusSchema,
+    /** Numéro donné par l'outil de facturation, une fois la facture faite. */
+    number: optionalText(50),
+    sentOn: day.nullable(),
+    /** Échéance de paiement. */
+    dueOn: day.nullable(),
+    paidOn: day.nullable(),
+    note: optionalText(2000),
+  })
+  .refine(
+    (invoice) => invoice.status === 'a_envoyer' || invoice.status === 'annulee' || invoice.sentOn,
+    {
+      message: 'Date d’envoi requise',
+      path: ['sentOn'],
+    },
+  )
+  .refine((invoice) => invoice.status !== 'payee' || invoice.paidOn, {
+    message: 'Date de paiement requise',
+    path: ['paidOn'],
+  })
+  .refine((invoice) => !invoice.dueOn || !invoice.sentOn || invoice.dueOn >= invoice.sentOn, {
+    message: 'L’échéance précède l’envoi',
+    path: ['dueOn'],
+  });
+export type ClientInvoiceInput = z.input<typeof clientInvoiceInputSchema>;
+
+export const clientInvoiceSchema = z.object({
+  id: z.uuid(),
+  label: z.string(),
+  amountCents: z.number().int(),
+  plannedOn: day,
+  status: invoiceStatusSchema,
+  number: z.string().nullable(),
+  sentOn: day.nullable(),
+  dueOn: day.nullable(),
+  paidOn: day.nullable(),
+  note: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type ClientInvoice = z.infer<typeof clientInvoiceSchema>;
+
+/**
+ * Facture en retard au jour donné (AAAA-MM-JJ, heure de Paris) : à envoyer et sa date passée,
+ * ou envoyée et son échéance passée.
+ */
+export function invoiceLateness(
+  invoice: Pick<ClientInvoice, 'status' | 'plannedOn' | 'dueOn'>,
+  today: string,
+): 'envoi' | 'paiement' | null {
+  if (invoice.status === 'a_envoyer' && invoice.plannedOn < today) return 'envoi';
+  if (invoice.status === 'envoyee' && invoice.dueOn && invoice.dueOn < today) return 'paiement';
+  return null;
+}
+
 export const clientAccountSchema = z.object({
   contacts: z.array(clientContactSchema),
   /** Le plus récent d'abord. */
@@ -139,6 +217,8 @@ export const clientAccountSchema = z.object({
   notes: z.array(clientNoteSchema),
   /** E-mails de l'éditeur reçus par ses admins, le plus récent d'abord. */
   mailings: z.array(clientMailingSchema),
+  /** Prochaine à envoyer d'abord, puis les autres de la plus récente à la plus ancienne. */
+  invoices: z.array(clientInvoiceSchema),
 });
 export type ClientAccount = z.infer<typeof clientAccountSchema>;
 

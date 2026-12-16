@@ -54,6 +54,17 @@ export const consoleClientSchema = z.object({
   lastLoginAt: z.iso.datetime().nullable(),
   /** Contrat le plus récent (registre de l'éditeur), null s'il n'y en a pas encore. */
   contract: z.object({ endsOn: z.iso.date().nullable(), tacitRenewal: z.boolean() }).nullable(),
+  /** Factures à envoyer ou envoyées (suivi à la main), pour « À surveiller ». */
+  openInvoices: z.array(
+    z.object({
+      id: z.uuid(),
+      label: z.string(),
+      amountCents: z.number().int(),
+      status: z.enum(['a_envoyer', 'envoyee']),
+      plannedOn: z.iso.date(),
+      dueOn: z.iso.date().nullable(),
+    }),
+  ),
 });
 export type ConsoleClient = z.infer<typeof consoleClientSchema>;
 
