@@ -61,6 +61,10 @@ const consolePages = {
   usage: lazy(() =>
     import('./console/UsagePage.js').then((module) => ({ default: module.UsagePage })),
   ),
+  support: lazy(() => import('./console/SupportPage.js').then((m) => ({ default: m.SupportPage }))),
+  supportTicket: lazy(() =>
+    import('./console/SupportPage.js').then((m) => ({ default: m.SupportTicketPage })),
+  ),
   audit: lazy(() =>
     import('./console/AuditPage.js').then((module) => ({ default: module.AuditPage })),
   ),
@@ -140,6 +144,11 @@ const router = createBrowserRouter([
           { path: 'clients/:clientId', element: lazyPage(<consolePages.client />) },
           { path: 'a-surveiller', element: lazyPage(<consolePages.watch />) },
           { path: 'usage', element: lazyPage(<consolePages.usage />) },
+          { path: 'support', element: lazyPage(<consolePages.support />) },
+          {
+            path: 'support/:organisationId/:ticketId',
+            element: lazyPage(<consolePages.supportTicket />),
+          },
           { path: 'journal', element: lazyPage(<consolePages.audit />) },
         ],
       },

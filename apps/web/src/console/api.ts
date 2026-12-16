@@ -3,8 +3,10 @@ import {
   consoleClientDetailSchema,
   consoleClientSchema,
   consoleSessionSchema,
+  consoleSupportTicketSchema,
   consoleUsageSchema,
   type ConsoleClientCreate,
+  type ConsoleSupportUpdate,
   type Licence,
 } from '@obsio/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +23,16 @@ export const consoleApi = {
     request(z.object({ id: z.uuid() }), 'POST', '/api/console/clients', body),
   saveLicence: (id: string, licence: Licence) =>
     request(z.null(), 'PUT', `/api/console/clients/${id}/licence`, licence),
+  support: () => request(z.array(consoleSupportTicketSchema), 'GET', '/api/console/support'),
+  supportTicket: (organisationId: string, id: string) =>
+    request(consoleSupportTicketSchema, 'GET', `/api/console/support/${organisationId}/${id}`),
+  updateSupportTicket: (organisationId: string, id: string, body: ConsoleSupportUpdate) =>
+    request(
+      consoleSupportTicketSchema,
+      'PATCH',
+      `/api/console/support/${organisationId}/${id}`,
+      body,
+    ),
 };
 
 export const consoleKeys = {
@@ -29,6 +41,8 @@ export const consoleKeys = {
   audit: ['console', 'audit'] as const,
   usage: (days: number) => ['console', 'usage', String(days)] as const,
   client: (id: string) => ['console', 'client', id] as const,
+  support: ['console', 'support'] as const,
+  supportTicket: (id: string) => ['console', 'support', id] as const,
 };
 
 /** Console reverrouillée côté serveur (15 minutes sans activité). */
@@ -71,6 +85,12 @@ export const useUsage = (days: number) =>
 export const useClientDetail = (id: string) =>
   useConsoleQuery(consoleKeys.client(id), () => consoleApi.client(id));
 export const useAudit = () => useConsoleQuery(consoleKeys.audit, consoleApi.audit);
+export const useSupport = (enabled = true) =>
+  useConsoleQuery(consoleKeys.support, consoleApi.support, enabled);
+export const useSupportTicket = (organisationId: string, id: string) =>
+  useConsoleQuery(consoleKeys.supportTicket(id), () =>
+    consoleApi.supportTicket(organisationId, id),
+  );
 
 function useConsoleMutation<V, R>(fn: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient();
@@ -87,4 +107,8 @@ export const useCreateClient = () => useConsoleMutation(consoleApi.createClient)
 export const useSaveLicence = () =>
   useConsoleMutation(({ id, licence }: { id: string; licence: Licence }) =>
     consoleApi.saveLicence(id, licence),
+  );
+export const useUpdateSupportTicket = (organisationId: string, id: string) =>
+  useConsoleMutation((body: ConsoleSupportUpdate) =>
+    consoleApi.updateSupportTicket(organisationId, id, body),
   );

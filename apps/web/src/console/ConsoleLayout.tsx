@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { authClient, errorMessage, passkeyCancelled, passkeysSupported } from '../auth-client.js';
 import { RequireSession } from '../components/RequireSession.js';
-import { consoleKeys, useClients, useConsoleSession } from './api.js';
+import { consoleKeys, useClients, useConsoleSession, useSupport } from './api.js';
+import { openTickets } from './SupportPage.js';
 import { watchItems } from './watch.js';
 import './console.css';
 import { Loading } from '../components/Loading.js';
@@ -100,6 +101,8 @@ function ConsoleShell() {
   const { data: session, isPending } = useConsoleSession();
   const { pathname } = useLocation();
   const watchCount = useWatchCount(!!session?.unlockedUntil);
+  const { data: tickets } = useSupport(!!session?.unlockedUntil);
+  const supportCount = tickets ? openTickets(tickets) : 0;
 
   if (isPending) return <Loading shape="bar" />;
   if (!session?.staff) return <NotFound />;
@@ -124,6 +127,14 @@ function ConsoleShell() {
           <NavLink to="/console/a-surveiller">
             À surveiller
             {watchCount > 0 && <span className="console-count">{watchCount}</span>}
+          </NavLink>
+          <NavLink to="/console/support">
+            Support
+            {supportCount > 0 && (
+              <span className="console-count" aria-label={`${supportCount} à traiter`}>
+                {supportCount}
+              </span>
+            )}
           </NavLink>
           <NavLink to="/console/usage">Usage</NavLink>
           <NavLink to="/console/journal">Journal</NavLink>

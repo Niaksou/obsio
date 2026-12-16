@@ -1,4 +1,11 @@
-import { LICENCE_PLAN_LABELS, type ConsoleAuditEntry, type LicencePlan } from '@obsio/shared';
+import {
+  LICENCE_PLAN_LABELS,
+  SUPPORT_STATUS_LABELS,
+  supportStatusSchema,
+  type ConsoleAuditEntry,
+  type LicencePlan,
+} from '@obsio/shared';
+import { Link } from 'react-router';
 import { useAudit } from './api.js';
 import { Loading } from '../components/Loading.js';
 
@@ -11,6 +18,8 @@ const ACTIONS: Record<string, string> = {
   'licence.suspendue': 'Licence suspendue',
   'licence.revoquee': 'Licence révoquée',
   'licence.reactivee': 'Licence réactivée',
+  'support.repondu': 'Réponse au support',
+  'support.etat': 'Demande de support mise à jour',
 };
 
 const FIELDS: Record<string, string> = {
@@ -34,6 +43,7 @@ function value(field: string, raw: unknown) {
 /** Détail lisible : les champs changés, « avant → après ». */
 function Details({ entry }: { entry: ConsoleAuditEntry }) {
   if (entry.action === 'client.cree') return null;
+  if (entry.action.startsWith('support.')) return <SupportDetails entry={entry} />;
   const changes = Object.entries(entry.details) as [string, { avant: unknown; apres: unknown }][];
   return (
     <ul className="audit-changes">
@@ -43,6 +53,36 @@ function Details({ entry }: { entry: ConsoleAuditEntry }) {
           → {value(field, change.apres)}
         </li>
       ))}
+    </ul>
+  );
+}
+
+const statusLabel = (raw: unknown) => {
+  const parsed = supportStatusSchema.safeParse(raw);
+  return parsed.success ? SUPPORT_STATUS_LABELS[parsed.data] : '—';
+};
+
+/** Demande de support : changement d'état et réponse, sans leur texte. */
+function SupportDetails({ entry }: { entry: ConsoleAuditEntry }) {
+  const { demande, etat, reponse } = entry.details as {
+    demande?: string;
+    etat?: { avant: unknown; apres: unknown };
+    reponse?: string;
+  };
+  return (
+    <ul className="audit-changes">
+      {etat && (
+        <li>
+          <span className="audit-field">état</span> {statusLabel(etat.avant)} →{' '}
+          {statusLabel(etat.apres)}
+        </li>
+      )}
+      {reponse && <li>{reponse === 'modifiee' ? 'Réponse modifiée' : 'Réponse envoyée'}</li>}
+      {demande && entry.organisationId && (
+        <li>
+          <Link to={`/console/support/${entry.organisationId}/${demande}`}>Voir la demande</Link>
+        </li>
+      )}
     </ul>
   );
 }
