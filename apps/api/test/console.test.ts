@@ -28,6 +28,7 @@ describe('Accès à la console Obsio', () => {
     expect((await admin.get('/api/console/session')).json()).toEqual({
       staff: false,
       unlockedUntil: null,
+      confirmedUntil: null,
     });
     // Pas de lien vers la console dans l'application.
     expect((await admin.get('/api/me')).json().user.staff).toBe(false);

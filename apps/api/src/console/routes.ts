@@ -18,7 +18,7 @@ import type { EmailSender } from '../email/sender.js';
 import { readLicence, saveLicence } from '../licences/licence.js';
 import { provisionOrganisation } from '../organisations/provision.js';
 import { licenceAction, licenceChanges, listClients, onboarding } from './clients.js';
-import { audit, isStaff } from './staff.js';
+import { audit, isStaff, CONFIRMATION_MS } from './staff.js';
 import { clientActivity, consoleUsage } from './usage.js';
 
 const messageSchema = z.object({ message: z.string() });
@@ -61,15 +61,19 @@ export const consoleRoutes: FastifyPluginAsyncZod<{
     { preHandler: requireUser, schema: { response: { 200: consoleSessionSchema } } },
     async (request) => {
       const staff = await isStaff(db, request.user!.id);
-      if (!staff) return { staff: false, unlockedUntil: null };
+      if (!staff) return { staff: false, unlockedUntil: null, confirmedUntil: null };
       const [row] = await db
-        .select({ consoleUntil: session.consoleUntil })
+        .select({ consoleUntil: session.consoleUntil, createdAt: session.createdAt })
         .from(session)
         .where(eq(session.id, request.user!.sessionId));
       const until = row?.consoleUntil;
+      const unlocked = until && until > new Date();
+      const confirmed =
+        row && unlocked ? new Date(row.createdAt.getTime() + CONFIRMATION_MS) : null;
       return {
         staff: true,
-        unlockedUntil: until && until > new Date() ? until.toISOString() : null,
+        unlockedUntil: unlocked ? until.toISOString() : null,
+        confirmedUntil: confirmed && confirmed > new Date() ? confirmed.toISOString() : null,
       };
     },
   );

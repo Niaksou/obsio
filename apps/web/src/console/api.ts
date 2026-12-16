@@ -29,6 +29,13 @@ import { ApiError, request } from '../api.js';
 
 export const consoleApi = {
   session: () => request(consoleSessionSchema, 'GET', '/api/console/session'),
+  resetTwoFactor: (id: string, email: string) =>
+    request(
+      z.object({ name: z.string() }),
+      'POST',
+      `/api/console/clients/${id}/double-authentification`,
+      { email },
+    ),
   clients: () => request(z.array(consoleClientSchema), 'GET', '/api/console/clients'),
   audit: () => request(z.array(consoleAuditEntrySchema), 'GET', '/api/console/audit'),
   client: (id: string) => request(consoleClientDetailSchema, 'GET', `/api/console/clients/${id}`),

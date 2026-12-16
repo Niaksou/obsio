@@ -3,6 +3,7 @@ import { ArrowLeft, Check } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { useClientDetail } from './api.js';
 import { AccountSections } from './AccountSections.js';
+import { ClientRequests } from './ClientRequests.js';
 import { AuditList } from './AuditPage.js';
 import { ClientPanel } from './ClientsPage.js';
 import { DailyBars } from './DailyBars.js';
@@ -83,6 +84,8 @@ export function ClientPage() {
               ))}
             </ol>
           </section>
+
+          <ClientRequests client={client} />
 
           <section className="usage-card">
             <h2>Historique</h2>

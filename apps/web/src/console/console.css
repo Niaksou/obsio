@@ -1437,3 +1437,68 @@ button.secondary.support-mine[aria-pressed='true']:hover:not(:disabled) {
 .announce-history .due-more {
   margin-top: 4px;
 }
+
+/* --- Demandes du client : export, double authentification, suppression */
+
+.client-requests {
+  display: grid;
+  gap: 0;
+}
+
+.client-request {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.client-request:first-of-type {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.client-request h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.client-request .hint {
+  margin: 0;
+}
+
+.client-request-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.client-request-action input[type='email'] {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.client-request-action button svg {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+.client-request-action > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.client-request-done {
+  color: var(--done);
+}
+
+.client-request-command {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  background: var(--surface-tint);
+  border-radius: var(--radius);
+}

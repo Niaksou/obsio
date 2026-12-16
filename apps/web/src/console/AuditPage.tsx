@@ -28,6 +28,8 @@ const ACTIONS: Record<string, string> = {
   'client.contrat.ajoute': 'Contrat ajouté',
   'client.contrat.modifie': 'Contrat modifié',
   'client.note.ajoutee': 'Note interne ajoutée',
+  'client.export': 'Données exportées',
+  'client.double_authentification': 'Double authentification réinitialisée',
   'clients.email.envoye': 'E-mail envoyé aux clients',
   'bandeau.cree': 'Bandeau publié',
   'bandeau.retire': 'Bandeau retiré',
@@ -53,7 +55,12 @@ function value(field: string, raw: unknown) {
 
 /** Détail lisible : les champs changés, « avant → après ». */
 function Details({ entry }: { entry: ConsoleAuditEntry }) {
-  if (entry.action === 'client.cree') return null;
+  if (
+    entry.action === 'client.cree' ||
+    entry.action === 'client.export' ||
+    entry.action === 'client.double_authentification'
+  )
+    return null;
   if (entry.action.startsWith('support.')) return <SupportDetails entry={entry} />;
   if (entry.action.startsWith('client.')) return <AccountDetails entry={entry} />;
   if (entry.action === 'clients.email.envoye') return <MailingDetails entry={entry} />;

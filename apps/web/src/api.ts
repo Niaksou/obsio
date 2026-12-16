@@ -51,7 +51,7 @@ import {
 import { appBannerSchema, licenceAccessSchema, memberRoleSchema } from '@obsio/shared';
 import { z } from 'zod';
 
-const BASE_URL = import.meta.env.VITE_API_URL;
+export const BASE_URL = import.meta.env.VITE_API_URL;
 
 export class ApiError extends Error {
   override name = 'ApiError';

@@ -67,7 +67,7 @@ Ce document contient la liste de contrôle à appliquer à chaque ajout, puis l'
 - 10 codes de secours à usage unique (24 caractères, 120 bits), stockés hachés, affichés une seule fois à l'activation ; de nouveaux codes, qui remplacent les anciens, se génèrent sur la page « Mon compte » avec le mot de passe.
 - Un code TOTP accepté ne sert qu'une fois, même pendant sa validité. Compte verrouillé 15 minutes après 10 codes faux de suite.
 - Ni désactivation, ni appareil de confiance qui dispenserait du code.
-- Téléphone et codes de secours perdus : `pnpm user:reset-2fa <e-mail>` par l'éditeur, **après vérification de l'identité du demandeur auprès de l'admin de son organisation, par un autre canal que l'e-mail** (téléphone). Le secret et les passkeys sont supprimés et les sessions fermées ; le mot de passe reste exigé pour en configurer un nouveau.
+- Téléphone et codes de secours perdus : `pnpm user:reset-2fa <e-mail>` par l'éditeur, **après vérification de l'identité du demandeur auprès de l'admin de son organisation, par un autre canal que l'e-mail** (téléphone). Le secret et les passkeys sont supprimés et les sessions fermées ; le mot de passe reste exigé pour en configurer un nouveau. Même action depuis la fiche du client dans la console, limitée aux membres de ce client, avec une clé d'accès utilisée depuis moins de 5 minutes (réauthentification avant une action sensible), inscrite au journal ; la personne en est prévenue par e-mail. L'export RGPD depuis la console demande la même réauthentification.
 
 ## Passkeys (clés d’accès)
 

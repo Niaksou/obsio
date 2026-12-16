@@ -9,8 +9,21 @@ export const consoleSessionSchema = z.object({
   staff: z.boolean(),
   /** Console déverrouillée par une clé d'accès, jusqu'à cette date (prolongée à l'usage). */
   unlockedUntil: z.iso.datetime().nullable(),
+  /**
+   * Actions sensibles (export des données d'un client, double authentification) permises
+   * jusqu'à cette date : 5 minutes après la connexion par clé d'accès.
+   */
+  confirmedUntil: z.iso.datetime().nullable(),
 });
 export type ConsoleSession = z.infer<typeof consoleSessionSchema>;
+
+/** Code d'erreur des actions sensibles quand la clé d'accès date de plus de 5 minutes. */
+export const KEY_CONFIRMATION_REQUIRED = 'KEY_CONFIRMATION_REQUIRED';
+
+export const twoFactorResetSchema = z.object({
+  email: z.email('Adresse e-mail invalide').trim().toLowerCase(),
+});
+export type TwoFactorReset = z.infer<typeof twoFactorResetSchema>;
 
 export const consoleAuditEntrySchema = z.object({
   id: z.uuid(),

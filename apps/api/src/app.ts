@@ -28,6 +28,7 @@ import { createQuotas } from './quotas.js';
 import { supportRoutes } from './support/routes.js';
 import { accountRoutes } from './accounts/routes.js';
 import { announcementRoutes } from './announcements/routes.js';
+import { rightsRoutes } from './console/rights.js';
 import { consoleRoutes } from './console/routes.js';
 import { usageRoutes } from './routes/usage.js';
 import { interventionRoutes } from './routes/intervention.js';
@@ -132,6 +133,7 @@ export async function buildApp({
   await app.register(consoleRoutes, { db, guards, config, emailSender });
   await app.register(accountRoutes, { db, guards, storage, scanner });
   await app.register(announcementRoutes, { db, guards, config, emailSender });
+  await app.register(rightsRoutes, { db, guards, config, storage, emailSender });
   await app.register(supportRoutes, {
     db,
     guards,

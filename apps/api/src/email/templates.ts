@@ -345,3 +345,20 @@ export function announcementEmail(
     ...layout(['Bonjour,', data.body, "L'équipe Obsio"], { label: 'Ouvrir Obsio', url: data.url }),
   };
 }
+
+/** Double authentification réinitialisée par l'équipe Obsio, à la demande de l'admin. */
+export function twoFactorResetEmail(to: string, data: { name: string; url: string }): Email {
+  return {
+    to,
+    subject: 'Votre double authentification Obsio a été réinitialisée',
+    ...layout(
+      [
+        `Bonjour ${data.name},`,
+        "À votre demande, transmise par l'admin de votre organisation, l'équipe Obsio a réinitialisé la double authentification de votre compte. Vos clés d'accès ont été retirées et vos sessions fermées.",
+        "À votre prochaine connexion, avec votre mot de passe, vous configurerez une nouvelle application d'authentification.",
+        "Si vous n'êtes pas à l'origine de cette demande, prévenez tout de suite l'admin de votre organisation et répondez à cet e-mail.",
+      ],
+      { label: 'Se connecter', url: `${data.url}/connexion` },
+    ),
+  };
+}

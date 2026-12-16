@@ -1,9 +1,15 @@
-import { isManager, memberRoleSchema, READ_ONLY_MESSAGES, type MemberRole } from '@obsio/shared';
+import {
+  isManager,
+  KEY_CONFIRMATION_REQUIRED,
+  memberRoleSchema,
+  READ_ONLY_MESSAGES,
+  type MemberRole,
+} from '@obsio/shared';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq, gt } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Database } from '../db/client.js';
-import { CONSOLE_IDLE_MS, isStaff } from '../console/staff.js';
+import { CONFIRMATION_MS, CONSOLE_IDLE_MS, isStaff } from '../console/staff.js';
 import { member, organisation, session } from '../db/schema/index.js';
 import { findLicenceAccess } from '../licences/licence.js';
 import type { Auth } from './auth.js';
@@ -140,7 +146,32 @@ export function createGuards(auth: Auth, db: Database) {
     }
   }
 
-  return { requireUser, requireOrganisation, requireManager, requireStaff };
+  /**
+   * Actions sensibles de la console (export des données d'un client, double authentification
+   * d'un utilisateur) : la clé d'accès doit avoir servi il y a moins de 5 minutes. Seule une
+   * connexion par clé d'accès ouvre la console : la création de la session en donne l'heure.
+   */
+  async function requireRecentKey(request: FastifyRequest, reply: FastifyReply) {
+    await requireStaff(request, reply);
+    if (reply.sent || !request.user) return;
+    const [recent] = await db
+      .select({ id: session.id })
+      .from(session)
+      .where(
+        and(
+          eq(session.id, request.user.sessionId),
+          gt(session.createdAt, new Date(Date.now() - CONFIRMATION_MS)),
+        ),
+      );
+    if (!recent) {
+      return reply.code(403).send({
+        code: KEY_CONFIRMATION_REQUIRED,
+        message: 'Confirmez avec votre clé d’accès pour continuer.',
+      });
+    }
+  }
+
+  return { requireUser, requireOrganisation, requireManager, requireStaff, requireRecentKey };
 }
 
 export type Guards = ReturnType<typeof createGuards>;

@@ -5,6 +5,9 @@ import { consoleAudit, staffMember, user } from '../db/schema/index.js';
 // Équipe Obsio : qui peut ouvrir la console, et le journal de ce qu'elle y fait.
 
 /** Durée sans activité après laquelle la console se reverrouille (clé d'accès redemandée). */
+/** Délai après la connexion par clé d'accès pendant lequel les actions sensibles sont permises. */
+export const CONFIRMATION_MS = 5 * 60_000;
+
 export const CONSOLE_IDLE_MS = 15 * 60 * 1000;
 
 export async function isStaff(db: Database, userId: string) {
