@@ -1,5 +1,7 @@
 import {
   clientAccountSchema,
+  consoleBannerSchema,
+  type BannerInput,
   mailingAudienceSchema,
   mailingDetailSchema,
   mailingSchema,
@@ -79,6 +81,11 @@ export const consoleApi = {
     request(clientAccountSchema, 'POST', `/api/console/clients/${id}/contrats`, body),
   saveContract: (id: string, contractId: string, body: ClientContractInput) =>
     request(clientAccountSchema, 'PUT', `/api/console/clients/${id}/contrats/${contractId}`, body),
+  banners: () => request(z.array(consoleBannerSchema), 'GET', '/api/console/bandeaux'),
+  addBanner: (body: BannerInput) =>
+    request(consoleBannerSchema, 'POST', '/api/console/bandeaux', body),
+  withdrawBanner: (id: string) =>
+    request(consoleBannerSchema, 'POST', `/api/console/bandeaux/${id}/retrait`),
   mailings: () => request(z.array(mailingSchema), 'GET', '/api/console/emails'),
   mailing: (id: string) => request(mailingDetailSchema, 'GET', `/api/console/emails/${id}`),
   mailingAudience: (organisationIds: string[] | null) =>
@@ -107,6 +114,7 @@ export const consoleKeys = {
   client: (id: string) => ['console', 'client', id] as const,
   account: (id: string) => ['console', 'compte', id] as const,
   mailings: ['console', 'emails'] as const,
+  banners: ['console', 'bandeaux'] as const,
   mailing: (id: string) => ['console', 'emails', id] as const,
   support: ['console', 'support'] as const,
   supportSearch: (q: string) => ['console', 'support', 'liste', q] as const,
@@ -158,6 +166,7 @@ export const useClientDetail = (id: string) =>
   useConsoleQuery(consoleKeys.client(id), () => consoleApi.client(id));
 export const useClientAccount = (id: string) =>
   useConsoleQuery(consoleKeys.account(id), () => consoleApi.account(id));
+export const useBanners = () => useConsoleQuery(consoleKeys.banners, consoleApi.banners);
 export const useMailings = () => useConsoleQuery(consoleKeys.mailings, consoleApi.mailings);
 /** Un e-mail et ses destinataires, relu toutes les 2 secondes pendant l'envoi. */
 export const useMailing = (id: string) =>

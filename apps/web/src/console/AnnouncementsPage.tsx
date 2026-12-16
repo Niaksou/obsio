@@ -1,4 +1,10 @@
 import {
+  BANNER_LEVEL_LABELS,
+  BANNER_LEVELS,
+  bannerLevelSchema,
+  type BannerInput,
+  type BannerLevel,
+  type ConsoleBanner,
   MAILING_CATEGORIES,
   MAILING_CATEGORY_LABELS,
   mailingCategorySchema,
@@ -8,12 +14,21 @@ import {
 } from '@obsio/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ConfirmButton } from '../components/ConfirmButton.js';
 import { Loading } from '../components/Loading.js';
 import { MutationError } from '../components/MutationError.js';
 import { formatTime } from '../support/SupportThread.js';
-import { consoleApi, useAccountMutation, useClients, useMailing, useMailings } from './api.js';
+import {
+  consoleApi,
+  useAccountMutation,
+  useBanners,
+  useClients,
+  useMailing,
+  useMailings,
+} from './api.js';
+import { fromParisInput, parisInput } from './parisTime.js';
 
 const iconProps = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
@@ -26,30 +41,103 @@ const CATEGORY_HINTS: Record<MailingCategory, string> = {
     'À envoyer 30 jours avant l’arrivée d’un nouveau sous-traitant (accord de sous-traitance, article 6) : la liste des destinataires en garde la preuve',
 };
 
-/** Annonces aux clients : e-mail aux admins, et la liste des e-mails déjà envoyés. */
+/** Annonces aux clients : e-mail aux admins (et ceux déjà envoyés), bandeau dans l'application. */
 export function AnnouncementsPage() {
   return (
     <div className="console-page">
       <div className="console-title">
         <h1>Annonces</h1>
         <p className="hint">
-          Écrivez aux admins de tous les clients, ou de certains. Chaque envoi garde la liste de ses
-          destinataires.
+          Écrivez aux admins de tous les clients ou de certains, par e-mail, ou par un bandeau en
+          haut de l’application pendant une période.
         </p>
       </div>
       <MailingForm />
       <MailingHistory />
+      <BannerSection />
     </div>
+  );
+}
+
+/** Tous les clients, ou ceux cochés dans la liste (filtrable par nom). */
+function AudienceFieldset(props: {
+  legend: string;
+  name: string;
+  everyone: boolean;
+  onEveryone: (value: boolean) => void;
+  chosen: string[];
+  onChosen: (update: (list: string[]) => string[]) => void;
+}) {
+  const { everyone, chosen, onChosen } = props;
+  const { data: clients } = useClients();
+  const [filter, setFilter] = useState('');
+  const shown = (clients ?? []).filter((client) =>
+    client.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  );
+  return (
+    <fieldset className="wide announce-audience">
+      <legend>{props.legend}</legend>
+      <label className="announce-radio">
+        <input
+          type="radio"
+          name={props.name}
+          checked={everyone}
+          onChange={() => props.onEveryone(true)}
+        />
+        Tous les clients
+      </label>
+      <label className="announce-radio">
+        <input
+          type="radio"
+          name={props.name}
+          checked={!everyone}
+          onChange={() => props.onEveryone(false)}
+        />
+        Clients choisis
+        {!everyone && chosen.length > 0 && (
+          <span className="hint"> · {plural(chosen.length, 'client')}</span>
+        )}
+      </label>
+      {!everyone && (
+        <div className="announce-picker">
+          <input
+            type="search"
+            placeholder="Filtrer les clients"
+            aria-label="Filtrer les clients"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+          <ul>
+            {shown.map((client) => (
+              <li key={client.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(client.id)}
+                    onChange={(event) =>
+                      onChosen((list) =>
+                        event.target.checked
+                          ? [...list, client.id]
+                          : list.filter((id) => id !== client.id),
+                      )
+                    }
+                  />
+                  {client.name}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </fieldset>
   );
 }
 
 function MailingForm() {
   const navigate = useNavigate();
-  const { data: clients } = useClients();
   const [category, setCategory] = useState<MailingCategory>('information');
   const [everyone, setEveryone] = useState(true);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [filter, setFilter] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [armed, setArmed] = useState(false);
@@ -67,10 +155,6 @@ function MailingForm() {
 
   const trial = useAccountMutation((value: MailingInput) => consoleApi.trialMailing(value));
   const send = useAccountMutation((value: MailingInput) => consoleApi.sendMailing(value));
-
-  const shown = (clients ?? []).filter((client) =>
-    client.name.toLowerCase().includes(filter.trim().toLowerCase()),
-  );
 
   return (
     <section className="usage-card announce-card" aria-label="Nouvel e-mail aux clients">
@@ -106,61 +190,14 @@ function MailingForm() {
             <span className="hint">{CATEGORY_HINTS[category]}</span>
           </label>
 
-          <fieldset className="wide announce-audience">
-            <legend>Destinataires : les admins de</legend>
-            <label className="announce-radio">
-              <input
-                type="radio"
-                name="audience"
-                checked={everyone}
-                onChange={() => setEveryone(true)}
-              />
-              Tous les clients
-            </label>
-            <label className="announce-radio">
-              <input
-                type="radio"
-                name="audience"
-                checked={!everyone}
-                onChange={() => setEveryone(false)}
-              />
-              Clients choisis
-              {!everyone && chosen.length > 0 && (
-                <span className="hint"> · {plural(chosen.length, 'client')}</span>
-              )}
-            </label>
-            {!everyone && (
-              <div className="announce-picker">
-                <input
-                  type="search"
-                  placeholder="Filtrer les clients"
-                  aria-label="Filtrer les clients"
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value)}
-                />
-                <ul>
-                  {shown.map((client) => (
-                    <li key={client.id}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={chosen.includes(client.id)}
-                          onChange={(event) =>
-                            setChosen((list) =>
-                              event.target.checked
-                                ? [...list, client.id]
-                                : list.filter((id) => id !== client.id),
-                            )
-                          }
-                        />
-                        {client.name}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </fieldset>
+          <AudienceFieldset
+            legend="Destinataires : les admins de"
+            name="audience-email"
+            everyone={everyone}
+            onEveryone={setEveryone}
+            chosen={chosen}
+            onChosen={setChosen}
+          />
 
           <label className="wide">
             Objet
@@ -380,5 +417,207 @@ export function MailingPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+// --- Bandeau dans l'application
+
+const BANNER_LEVEL_HINTS: Record<BannerLevel, string> = {
+  information: 'Nouveauté, rappel : bordure bleue',
+  maintenance: 'Interruption prévue : bordure ambre',
+};
+
+type BannerState = 'programme' | 'en_cours' | 'termine' | 'retire';
+
+function bannerState(banner: ConsoleBanner, now = Date.now()): BannerState {
+  if (banner.withdrawnAt) return 'retire';
+  if (Date.parse(banner.startsAt) > now) return 'programme';
+  if (Date.parse(banner.endsAt) <= now) return 'termine';
+  return 'en_cours';
+}
+
+const BANNER_STATE_LABELS: Record<BannerState, string> = {
+  programme: 'Programmé',
+  en_cours: 'En ligne',
+  termine: 'Terminé',
+  retire: 'Retiré',
+};
+
+function BannerSection() {
+  const { data, error, isPending } = useBanners();
+  const [formOpen, setFormOpen] = useState(false);
+  const withdraw = useAccountMutation((id: string) => consoleApi.withdrawBanner(id));
+  const live = (data ?? []).filter((banner) => {
+    const state = bannerState(banner);
+    return state === 'en_cours' || state === 'programme';
+  });
+  const past = (data ?? []).filter((banner) => !live.includes(banner));
+
+  return (
+    <section className="announce-history">
+      <div className="usage-card-head">
+        <h2>Bandeau dans l’application</h2>
+        {!formOpen && (
+          <button type="button" className="secondary" onClick={() => setFormOpen(true)}>
+            Publier un bandeau
+          </button>
+        )}
+      </div>
+      {formOpen && <BannerForm onDone={() => setFormOpen(false)} />}
+      {isPending && <Loading inline />}
+      {error && <p className="error">{error.message}</p>}
+      {data && live.length === 0 && !formOpen && (
+        <p className="empty">Aucun bandeau en ligne ou programmé</p>
+      )}
+      {live.length > 0 && (
+        <ul className="announce-banner-list">
+          {live.map((banner) => (
+            <BannerRow key={banner.id} banner={banner}>
+              <ConfirmButton
+                label="Retirer"
+                confirmLabel="Retirer ce bandeau"
+                disabled={withdraw.isPending}
+                onConfirm={() => withdraw.mutate(banner.id)}
+              />
+            </BannerRow>
+          ))}
+        </ul>
+      )}
+      <MutationError error={withdraw.error} />
+      {past.length > 0 && (
+        <details className="due-more">
+          <summary>Bandeaux passés · {past.length}</summary>
+          <ul className="announce-banner-list">
+            {past.map((banner) => (
+              <BannerRow key={banner.id} banner={banner} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function BannerRow({ banner, children }: { banner: ConsoleBanner; children?: ReactNode }) {
+  const state = bannerState(banner);
+  return (
+    <li className={`usage-card announce-banner-row ${banner.level}`}>
+      <div>
+        <p className="announce-banner-text">{banner.message}</p>
+        <small className="hint">
+          <span className={`announce-state announce-${state}`}>{BANNER_STATE_LABELS[state]}</span> ·{' '}
+          {BANNER_LEVEL_LABELS[banner.level]} · du {formatTime(banner.startsAt)} au{' '}
+          {formatTime(banner.endsAt)} ·{' '}
+          {banner.allClients ? 'tous les clients' : plural(banner.organisations, 'client')} ·{' '}
+          {banner.authorName}
+        </small>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+function BannerForm({ onDone }: { onDone: () => void }) {
+  const [message, setMessage] = useState('');
+  const [level, setLevel] = useState<BannerLevel>('information');
+  const [startsAt, setStartsAt] = useState(() => parisInput(new Date()));
+  const [endsAt, setEndsAt] = useState(() => parisInput(new Date(Date.now() + 7 * 86_400_000)));
+  const [everyone, setEveryone] = useState(true);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const publish = useAccountMutation((value: BannerInput) => consoleApi.addBanner(value));
+  const ready =
+    message.trim() !== '' &&
+    startsAt !== '' &&
+    endsAt > startsAt &&
+    (everyone || chosen.length > 0);
+
+  return (
+    <form
+      className="usage-card announce-card announce-form"
+      aria-label="Nouveau bandeau"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        publish.mutate(
+          {
+            message,
+            level,
+            startsAt: fromParisInput(startsAt),
+            endsAt: fromParisInput(endsAt),
+            organisationIds: everyone ? null : chosen,
+          },
+          { onSuccess: onDone },
+        );
+      }}
+    >
+      <div className="console-fields">
+        <label className="wide">
+          Message
+          <span className="hint">
+            Une ou deux phrases, montrées en haut de chaque page ; chacun peut le fermer
+          </span>
+          <textarea
+            rows={3}
+            maxLength={300}
+            required
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+          />
+        </label>
+        <label className="wide">
+          Type
+          <select
+            value={level}
+            onChange={(event) => setLevel(bannerLevelSchema.parse(event.target.value))}
+          >
+            {BANNER_LEVELS.map((value) => (
+              <option key={value} value={value}>
+                {BANNER_LEVEL_LABELS[value]}
+              </option>
+            ))}
+          </select>
+          <span className="hint">{BANNER_LEVEL_HINTS[level]}</span>
+        </label>
+        <label>
+          Début (heure de Paris)
+          <input
+            type="datetime-local"
+            required
+            value={startsAt}
+            onChange={(event) => setStartsAt(event.target.value)}
+          />
+        </label>
+        <label>
+          Fin
+          <input
+            type="datetime-local"
+            required
+            min={startsAt}
+            value={endsAt}
+            onChange={(event) => setEndsAt(event.target.value)}
+          />
+        </label>
+        <AudienceFieldset
+          legend="Visible par les membres de"
+          name="audience-bandeau"
+          everyone={everyone}
+          onEveryone={setEveryone}
+          chosen={chosen}
+          onChosen={setChosen}
+        />
+      </div>
+      {endsAt !== '' && endsAt <= startsAt && (
+        <p className="error">La fin doit venir après le début</p>
+      )}
+      <MutationError error={publish.error} />
+      <div className="console-actions">
+        <button type="submit" disabled={!ready || publish.isPending}>
+          {publish.isPending ? 'Publication…' : 'Publier'}
+        </button>
+        <button type="button" className="quiet" onClick={onDone}>
+          Annuler
+        </button>
+      </div>
+    </form>
   );
 }

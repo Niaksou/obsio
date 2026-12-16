@@ -48,7 +48,7 @@ import {
   type InspectionKind,
   type UpdateInspection,
 } from '@obsio/shared';
-import { licenceAccessSchema, memberRoleSchema } from '@obsio/shared';
+import { appBannerSchema, licenceAccessSchema, memberRoleSchema } from '@obsio/shared';
 import { z } from 'zod';
 
 const BASE_URL = import.meta.env.VITE_API_URL;
@@ -113,6 +113,7 @@ const meSchema = z.object({
 
 export const api = {
   me: () => request(meSchema, 'GET', '/api/me'),
+  banners: () => request(z.array(appBannerSchema), 'GET', '/api/bandeaux'),
   invitation: (id: string) => request(invitationDetailsSchema, 'GET', `/api/invitations/${id}`),
 
   sites: () => request(z.array(siteSchema), 'GET', '/api/sites'),

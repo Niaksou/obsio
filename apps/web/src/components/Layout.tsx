@@ -15,6 +15,7 @@ import { disablePush } from '../push/push.js';
 import { HelpButton } from '../tours/HelpButton.js';
 import { useTours } from '../tours/TourProvider.js';
 import { useMe, useRole } from '../queries.js';
+import { AnnouncementBanners } from './AnnouncementBanners.js';
 import { LicenceBanner } from './LicenceBanner.js';
 import { usePageViews } from './usePageViews.js';
 import { Logo } from './Logo.js';
@@ -211,6 +212,7 @@ export function Layout({ fullBleed = false }: { fullBleed?: boolean }) {
   const main = (
     <main className={fullBleed ? 'main main-full' : 'main'}>
       {session && <LicenceBanner />}
+      {session && <AnnouncementBanners />}
       <Outlet />
     </main>
   );

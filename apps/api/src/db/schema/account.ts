@@ -2,6 +2,7 @@ import {
   BILLING_PERIODS,
   CONTACT_ROLES,
   LICENCE_PLANS,
+  BANNER_LEVELS,
   MAILING_CATEGORIES,
   RECIPIENT_STATUSES,
 } from '@obsio/shared';
@@ -132,4 +133,30 @@ export const clientMailingRecipient = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }),
   },
   (table) => [index().on(table.mailingId), index().on(table.clientOrganisationId)],
+);
+
+// Bandeau affiché dans l'application, à tous les clients ou à certains, pendant une période.
+
+export const bannerLevel = pgEnum('banner_level', BANNER_LEVELS);
+
+/** Bandeau de l'éditeur : retiré (withdrawn_at) plutôt que supprimé. */
+export const announcementBanner = pgTable(
+  'announcement_banner',
+  {
+    id: id(),
+    message: text('message').notNull(),
+    level: bannerLevel('level').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    /** Clients qui le voient, null pour tous. */
+    clientOrganisationIds: uuid('client_organisation_ids').array(),
+    authorId: uuid('author_id').references(() => user.id, { onDelete: 'set null' }),
+    authorName: text('author_name').notNull(),
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index().on(table.endsAt),
+    check('announcement_banner_dates', sql`${table.endsAt} > ${table.startsAt}`),
+  ],
 );

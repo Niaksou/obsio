@@ -158,3 +158,84 @@ describe('E-mails de la console aux clients', () => {
     await expect(ctx.db.execute(sql`delete from client_mailing_recipient`)).rejects.toThrow();
   });
 });
+
+describe('Bandeau dans l’application', () => {
+  const hour = 3_600_000;
+  const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+
+  it('montre un bandeau en cours aux seuls clients visés, jusqu’à son retrait', async () => {
+    const staff = await staffConsole();
+    const a = await openClient('Usine A', 'Alice', 'alice@a.fr');
+    const b = await openClient('Usine B', 'Bruno', 'bruno@b.fr');
+
+    const forAll = await staff.post('/api/console/bandeaux', {
+      message: 'Nouveau : export des réserves en tableur.',
+      level: 'information',
+      startsAt: at(-hour),
+      endsAt: at(hour),
+      organisationIds: null,
+    });
+    expect(forAll.statusCode).toBe(201);
+    const forA = await staff.post('/api/console/bandeaux', {
+      message: 'Maintenance jeudi de 7 h à 7 h 30.',
+      level: 'maintenance',
+      startsAt: at(-hour),
+      endsAt: at(hour),
+      organisationIds: [a.organisationId],
+    });
+    // Programmé : pas encore visible.
+    await staff.post('/api/console/bandeaux', {
+      message: 'Plus tard',
+      level: 'information',
+      startsAt: at(hour),
+      endsAt: at(2 * hour),
+      organisationIds: null,
+    });
+
+    const seen = async (client: TestClient) =>
+      (await client.get('/api/bandeaux')).json().map((b: { message: string }) => b.message);
+    expect(await seen(a.admin)).toEqual([
+      'Nouveau : export des réserves en tableur.',
+      'Maintenance jeudi de 7 h à 7 h 30.',
+    ]);
+    expect(await seen(b.admin)).toEqual(['Nouveau : export des réserves en tableur.']);
+
+    const withdrawn = await staff.post(`/api/console/bandeaux/${forA.json().id}/retrait`);
+    expect(withdrawn.json().withdrawnAt).not.toBeNull();
+    expect(await seen(a.admin)).toEqual(['Nouveau : export des réserves en tableur.']);
+    expect((await staff.get('/api/console/bandeaux')).json()).toHaveLength(3);
+  });
+
+  it('refuse une fin avant le début, un client inconnu, et reste fermé aux clients', async () => {
+    const staff = await staffConsole();
+    const { admin } = await openClient('Usine A', 'Alice', 'alice@a.fr');
+    const banner = {
+      message: 'x',
+      level: 'information',
+      startsAt: at(hour),
+      endsAt: at(-hour),
+      organisationIds: null,
+    };
+    expect((await staff.post('/api/console/bandeaux', banner)).statusCode).toBe(400);
+    expect(
+      (
+        await staff.post('/api/console/bandeaux', {
+          ...banner,
+          startsAt: at(-hour),
+          endsAt: at(hour),
+          organisationIds: [crypto.randomUUID()],
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await admin.post('/api/console/bandeaux', {
+          ...banner,
+          startsAt: at(-hour),
+          endsAt: at(hour),
+        })
+      ).statusCode,
+    ).toBe(404);
+    await expect(ctx.db.execute(sql`delete from announcement_banner`)).rejects.toThrow();
+  });
+});

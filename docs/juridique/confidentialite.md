@@ -35,6 +35,7 @@ Obsio n'utilise **aucun cookie publicitaire ni de mesure d'audience**. Il utilis
 | --- | --- | --- |
 | Cookie de session | Vous garder connecté de façon sécurisée | Expire après 2 heures d'inactivité, et à la déconnexion |
 | Mémoire du navigateur (tutoriels) | Retenir les tutoriels déjà vus | Jusqu'à ce que vous l'effaciez |
+| Mémoire du navigateur (messages d'Obsio) | Ne plus montrer un message d'information que vous avez fermé | Jusqu'à la fin du message, ou jusqu'à ce que vous l'effaciez |
 | Mémoire du navigateur (envoi hors ligne) | Garder une photo de preuve en attente d'envoi quand le réseau manque | Jusqu'à l'envoi |
 | Cache de l'application | Charger l'application plus vite et hors ligne | Vidé à la déconnexion pour les données |
 

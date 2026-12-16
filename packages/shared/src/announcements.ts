@@ -73,3 +73,50 @@ export const clientMailingSchema = z.object({
   recipients: z.array(z.object({ email: z.string(), status: recipientStatusSchema })),
 });
 export type ClientMailing = z.infer<typeof clientMailingSchema>;
+
+// --- Bandeau dans l'application
+
+export const BANNER_LEVELS = ['information', 'maintenance'] as const;
+export const bannerLevelSchema = z.enum(BANNER_LEVELS);
+export type BannerLevel = z.infer<typeof bannerLevelSchema>;
+export const BANNER_LEVEL_LABELS: Record<BannerLevel, string> = {
+  information: 'Information',
+  maintenance: 'Maintenance',
+};
+
+export const bannerInputSchema = z
+  .object({
+    message: z.string().trim().min(1, 'Message vide').max(300),
+    level: bannerLevelSchema,
+    startsAt: z.iso.datetime({ offset: true }),
+    endsAt: z.iso.datetime({ offset: true }),
+    /** Clients qui le voient, null pour tous. */
+    organisationIds: z.array(z.uuid()).min(1, 'Choisissez au moins un client').max(1000).nullable(),
+  })
+  .refine((banner) => Date.parse(banner.endsAt) > Date.parse(banner.startsAt), {
+    message: 'La fin précède le début',
+    path: ['endsAt'],
+  });
+export type BannerInput = z.input<typeof bannerInputSchema>;
+
+export const consoleBannerSchema = z.object({
+  id: z.uuid(),
+  createdAt: z.iso.datetime(),
+  authorName: z.string(),
+  message: z.string(),
+  level: bannerLevelSchema,
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+  allClients: z.boolean(),
+  organisations: z.number().int(),
+  withdrawnAt: z.iso.datetime().nullable(),
+});
+export type ConsoleBanner = z.infer<typeof consoleBannerSchema>;
+
+/** Bandeau tel que l'application le montre à un membre. */
+export const appBannerSchema = z.object({
+  id: z.uuid(),
+  message: z.string(),
+  level: bannerLevelSchema,
+});
+export type AppBanner = z.infer<typeof appBannerSchema>;

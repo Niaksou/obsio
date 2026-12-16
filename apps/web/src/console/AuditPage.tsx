@@ -29,6 +29,8 @@ const ACTIONS: Record<string, string> = {
   'client.contrat.modifie': 'Contrat modifié',
   'client.note.ajoutee': 'Note interne ajoutée',
   'clients.email.envoye': 'E-mail envoyé aux clients',
+  'bandeau.cree': 'Bandeau publié',
+  'bandeau.retire': 'Bandeau retiré',
 };
 
 const FIELDS: Record<string, string> = {
@@ -55,6 +57,16 @@ function Details({ entry }: { entry: ConsoleAuditEntry }) {
   if (entry.action.startsWith('support.')) return <SupportDetails entry={entry} />;
   if (entry.action.startsWith('client.')) return <AccountDetails entry={entry} />;
   if (entry.action === 'clients.email.envoye') return <MailingDetails entry={entry} />;
+  if (entry.action === 'bandeau.cree') {
+    const { clients } = entry.details as { clients?: number | 'tous' };
+    return (
+      <ul className="audit-changes">
+        <li>
+          {clients === 'tous' ? 'Tous les clients' : `${clients} client${clients === 1 ? '' : 's'}`}
+        </li>
+      </ul>
+    );
+  }
   const changes = Object.entries(entry.details) as [string, { avant: unknown; apres: unknown }][];
   return (
     <ul className="audit-changes">

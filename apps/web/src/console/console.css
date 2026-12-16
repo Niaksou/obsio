@@ -1389,3 +1389,51 @@ button.secondary.support-mine[aria-pressed='true']:hover:not(:disabled) {
   font-weight: 500;
   color: var(--danger);
 }
+
+.announce-banner-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.announce-banner-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-left: 3px solid var(--cobalt);
+}
+
+.announce-banner-row.maintenance {
+  border-left-color: var(--pending);
+}
+
+.announce-banner-row > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.announce-banner-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.announce-state {
+  font-weight: 500;
+}
+
+.announce-en_cours {
+  color: var(--done);
+}
+
+.announce-programme {
+  color: var(--pending);
+}
+
+.announce-history .due-more {
+  margin-top: 4px;
+}

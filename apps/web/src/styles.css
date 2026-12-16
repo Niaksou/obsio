@@ -5021,3 +5021,64 @@ li.open .item-number {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* --- Message de l'équipe Obsio (bandeau publié depuis la console) */
+
+.announce-banners {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.main-full > .announce-banners {
+  gap: 0;
+  margin: 0;
+}
+
+.announce-banner {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 12px 12px 16px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cobalt);
+  border-radius: var(--radius);
+}
+
+.announce-banner.maintenance {
+  border-left-color: var(--pending);
+}
+
+.announce-banner > svg {
+  margin-top: 2px;
+  color: var(--cobalt);
+}
+
+.announce-banner.maintenance > svg {
+  color: var(--pending);
+}
+
+.announce-banner p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.announce-banner .icon-only {
+  min-height: 28px;
+  margin: -4px -4px -4px 0;
+  padding: 6px;
+  color: var(--faint);
+}
+
+.announce-banner .icon-only:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.main-full > .announce-banners .announce-banner {
+  border-width: 0 0 1px 3px;
+  border-radius: 0;
+}
