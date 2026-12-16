@@ -4891,3 +4891,112 @@ li.open .item-number {
     max-width: 100%;
   }
 }
+
+/* Pièces jointes du support : vignettes pour les images, ligne de fichier pour les PDF. */
+.support-attachments {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.support-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.support-images a {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.support-images a:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.support-images img {
+  display: block;
+  width: 120px;
+  height: 90px;
+  object-fit: cover;
+  background: var(--surface-tint);
+}
+
+.support-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  max-width: 100%;
+  padding: 6px 10px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.support-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.support-file small,
+.support-picked small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.support-file:hover {
+  background: var(--surface-tint);
+}
+
+.support-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.support-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.support-picker-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.support-picked {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.support-picked li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.support-picked span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

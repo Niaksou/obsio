@@ -128,7 +128,15 @@ export async function buildApp({
   await app.register(inspectionRoutes, { db, guards });
   await app.register(usageRoutes, { db, guards });
   await app.register(consoleRoutes, { db, guards, config, emailSender });
-  await app.register(supportRoutes, { db, guards, config, emailSender, quotas });
+  await app.register(supportRoutes, {
+    db,
+    guards,
+    config,
+    emailSender,
+    quotas,
+    storage,
+    scanner,
+  });
 
   // Exposés pour les modules de routes ajoutés par la suite (et pour les tests).
   app.decorate('guards', guards);

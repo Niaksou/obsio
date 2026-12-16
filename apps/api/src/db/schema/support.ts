@@ -1,4 +1,5 @@
 import {
+  SUPPORT_ATTACHMENT_TYPES,
   SUPPORT_KINDS,
   SUPPORT_PRIORITIES,
   SUPPORT_SIDES,
@@ -8,6 +9,7 @@ import {
 import {
   foreignKey,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -75,10 +77,37 @@ export const supportMessage = pgTable(
   },
   (table) => [
     index().on(table.ticketId, table.createdAt),
+    unique().on(table.id, table.organisationId),
     foreignKey({
       columns: [table.ticketId, table.organisationId],
       foreignColumns: [supportTicket.id, supportTicket.organisationId],
     }),
     organisationIsolation('support_message'),
+  ],
+);
+
+/**
+ * Pièce jointe d'un message (capture, PDF), vérifiée (signature et antivirus) avant d'être
+ * rattachée. Le fichier est sous organisations/<id>/support/. Ni modifiée ni supprimée.
+ */
+export const supportAttachment = pgTable(
+  'support_attachment',
+  {
+    id: id(),
+    organisationId: organisationId(),
+    messageId: uuid('message_id').notNull(),
+    storageKey: text('storage_key').notNull().unique(),
+    name: text('name').notNull(),
+    contentType: text('content_type', { enum: SUPPORT_ATTACHMENT_TYPES }).notNull(),
+    byteSize: integer('byte_size').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index().on(table.messageId),
+    foreignKey({
+      columns: [table.messageId, table.organisationId],
+      foreignColumns: [supportMessage.id, supportMessage.organisationId],
+    }),
+    organisationIsolation('support_attachment'),
   ],
 );

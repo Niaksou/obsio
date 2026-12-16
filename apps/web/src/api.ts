@@ -42,7 +42,9 @@ import {
   inspectionSchema,
   supportTicketSchema,
   supportTicketDetailSchema,
+  type SupportAttachmentInput,
   type SupportTicketCreate,
+  type SupportUploadRequest,
   type InspectionKind,
   type UpdateInspection,
 } from '@obsio/shared';
@@ -196,8 +198,13 @@ export const api = {
     request(supportTicketDetailSchema, 'GET', `/api/support/tickets/${id}`),
   createSupportTicket: (input: SupportTicketCreate) =>
     request(supportTicketDetailSchema, 'POST', '/api/support/tickets', input),
-  replySupportTicket: (id: string, body: string) =>
-    request(supportTicketDetailSchema, 'POST', `/api/support/tickets/${id}/messages`, { body }),
+  replySupportTicket: (id: string, body: string, attachments: SupportAttachmentInput[]) =>
+    request(supportTicketDetailSchema, 'POST', `/api/support/tickets/${id}/messages`, {
+      body,
+      attachments,
+    }),
+  supportUpload: (input: SupportUploadRequest) =>
+    request(presignedPostSchema, 'POST', '/api/support/uploads', input),
   siteInspections: (siteId: string) =>
     request(z.array(inspectionSchema), 'GET', `/api/sites/${siteId}/inspections`),
   updateInspection: (siteId: string, kind: InspectionKind, input: UpdateInspection) =>

@@ -16,6 +16,7 @@ import { Loading } from '../components/Loading.js';
 import { MutationError } from '../components/MutationError.js';
 import { useMe } from '../queries.js';
 import {
+  consoleApi,
   useReplySupportTicket,
   useStaff,
   useSupport,
@@ -179,8 +180,13 @@ export function SupportTicketPage() {
             pending={reply.isPending}
             error={reply.error}
             submitLabel="Envoyer au client"
-            onSend={(body, form) =>
-              reply.mutateAsync({ body, status: supportStatusSchema.parse(form.get('status')) })
+            uploader={(input) => consoleApi.supportUpload(organisationId, input)}
+            onSend={(body, attachments, form) =>
+              reply.mutateAsync({
+                body,
+                attachments,
+                status: supportStatusSchema.parse(form.get('status')),
+              })
             }
           >
             <label className="support-after">

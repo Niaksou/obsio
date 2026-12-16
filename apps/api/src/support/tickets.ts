@@ -9,6 +9,8 @@ import {
 } from '@obsio/shared';
 import { and, asc, count, desc, eq } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import type { Storage } from '../storage.js';
+import { attachmentsOf, saveAttachments, type VerifiedAttachment } from './attachments.js';
 import { withOrganisation, type Database, type Transaction } from '../db/client.js';
 import {
   member,
@@ -91,19 +93,29 @@ export async function listTickets(tx: Transaction, viewer: Viewer): Promise<Supp
   );
 }
 
-async function threadOf(tx: Transaction, ticketId: string): Promise<SupportMessage[]> {
+async function threadOf(
+  tx: Transaction,
+  storage: Storage,
+  ticketId: string,
+): Promise<SupportMessage[]> {
   const rows = await tx
     .select({ message: supportMessage, authorName: user.name })
     .from(supportMessage)
     .innerJoin(user, eq(user.id, supportMessage.authorId))
     .where(eq(supportMessage.ticketId, ticketId))
     .orderBy(asc(supportMessage.createdAt));
+  const attachments = await attachmentsOf(
+    tx,
+    storage,
+    rows.map(({ message }) => message.id),
+  );
   return rows.map(({ message, authorName }) => ({
     id: message.id,
     createdAt: message.createdAt.toISOString(),
     side: message.side,
     authorName,
     body: message.body,
+    attachments: attachments.get(message.id) ?? [],
   }));
 }
 
@@ -111,14 +123,19 @@ async function threadOf(tx: Transaction, ticketId: string): Promise<SupportMessa
  * Une demande et son fil, si le membre peut la voir. Lue par son auteur, ses réponses ne sont
  * plus « nouvelles ».
  */
-export async function ticketDetail(tx: Transaction, viewer: Viewer, ticketId: string) {
+export async function ticketDetail(
+  tx: Transaction,
+  storage: Storage,
+  viewer: Viewer,
+  ticketId: string,
+) {
   const [found] = await tx
     .select({ ticket: supportTicket, authorName: user.name })
     .from(supportTicket)
     .innerJoin(user, eq(user.id, supportTicket.authorId))
     .where(and(eq(supportTicket.id, ticketId), visibleTo(viewer)));
   if (!found) return null;
-  const messages = await threadOf(tx, ticketId);
+  const messages = await threadOf(tx, storage, ticketId);
   const ticket = clientTicket(found.ticket, found.authorName, messages.length, viewer.userId);
   if (ticket.unread) {
     await tx
@@ -131,10 +148,11 @@ export async function ticketDetail(tx: Transaction, viewer: Viewer, ticketId: st
 
 export async function createTicket(
   tx: Transaction,
-  input: SupportTicketCreate & {
+  input: Omit<SupportTicketCreate, 'attachments'> & {
     organisationId: string;
     authorId: string;
     userAgent: string | null;
+    attachments: VerifiedAttachment[];
   },
 ) {
   const context: SupportContext = { ...input.context, userAgent: input.userAgent };
@@ -148,14 +166,18 @@ export async function createTicket(
       context,
     })
     .returning();
-  await tx.insert(supportMessage).values({
-    organisationId: input.organisationId,
-    ticketId: created!.id,
-    authorId: input.authorId,
-    side: 'client',
-    body: input.description,
-    createdAt: created!.createdAt,
-  });
+  const [first] = await tx
+    .insert(supportMessage)
+    .values({
+      organisationId: input.organisationId,
+      ticketId: created!.id,
+      authorId: input.authorId,
+      side: 'client',
+      body: input.description,
+      createdAt: created!.createdAt,
+    })
+    .returning();
+  await saveAttachments(tx, first!, input.attachments);
   return created!;
 }
 
@@ -166,17 +188,27 @@ export async function createTicket(
 export async function addMessage(
   tx: Transaction,
   ticket: Pick<Row, 'id' | 'organisationId' | 'status'>,
-  message: { authorId: string; side: SupportSide; body: string; status?: SupportStatus },
+  message: {
+    authorId: string;
+    side: SupportSide;
+    body: string;
+    attachments: VerifiedAttachment[];
+    status?: SupportStatus;
+  },
 ) {
   const now = new Date();
-  await tx.insert(supportMessage).values({
-    organisationId: ticket.organisationId,
-    ticketId: ticket.id,
-    authorId: message.authorId,
-    side: message.side,
-    body: message.body,
-    createdAt: now,
-  });
+  const [created] = await tx
+    .insert(supportMessage)
+    .values({
+      organisationId: ticket.organisationId,
+      ticketId: ticket.id,
+      authorId: message.authorId,
+      side: message.side,
+      body: message.body,
+      createdAt: now,
+    })
+    .returning();
+  await saveAttachments(tx, created!, message.attachments);
   const status: SupportStatus =
     message.side === 'equipe'
       ? (message.status ?? 'en_cours')
@@ -268,13 +300,18 @@ export async function consoleTickets(db: Database): Promise<ConsoleSupportTicket
 }
 
 /** Une demande d'un client et son fil, ou null si elle n'existe pas chez lui. */
-export async function consoleTicket(db: Database, organisationId: string, ticketId: string) {
+export async function consoleTicket(
+  db: Database,
+  storage: Storage,
+  organisationId: string,
+  ticketId: string,
+) {
   const org = await db.query.organisation.findFirst({ where: eq(organisation.id, organisationId) });
   if (!org) return null;
   return withOrganisation(db, org.id, async (tx) => {
     const [row] = await consoleRows(tx, org.id, ticketId);
     if (!row) return null;
-    const messages = await threadOf(tx, ticketId);
+    const messages = await threadOf(tx, storage, ticketId);
     return { ticket: toConsoleTicket(row, org, messages.length), messages };
   });
 }

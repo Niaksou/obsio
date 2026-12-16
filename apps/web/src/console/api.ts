@@ -7,9 +7,11 @@ import {
   consoleSupportTicketDetailSchema,
   consoleSupportTicketSchema,
   consoleUsageSchema,
+  presignedPostSchema,
   type ConsoleClientCreate,
   type ConsoleSupportReply,
   type ConsoleSupportUpdate,
+  type SupportUploadRequest,
   type Licence,
 } from '@obsio/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,6 +30,8 @@ export const consoleApi = {
     request(z.null(), 'PUT', `/api/console/clients/${id}/licence`, licence),
   support: () => request(z.array(consoleSupportTicketSchema), 'GET', '/api/console/support'),
   staff: () => request(z.array(consoleStaffMemberSchema), 'GET', '/api/console/staff'),
+  supportUpload: (organisationId: string, input: SupportUploadRequest) =>
+    request(presignedPostSchema, 'POST', `/api/console/support/${organisationId}/uploads`, input),
   supportTicket: (organisationId: string, id: string) =>
     request(
       consoleSupportTicketDetailSchema,

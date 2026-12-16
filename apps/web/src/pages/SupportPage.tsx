@@ -4,6 +4,8 @@ import {
   SUPPORT_STATUS_LABELS,
   supportKindSchema,
   type SupportTicket,
+  type SupportAttachmentInput,
+  type SupportTicketCreate,
 } from '@obsio/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -12,7 +14,14 @@ import { api } from '../api.js';
 import { Loading } from '../components/Loading.js';
 import { MutationError } from '../components/MutationError.js';
 import { keys, useRole } from '../queries.js';
-import { formatTime, SupportReplyBox, SupportThread } from '../support/SupportThread.js';
+import {
+  AttachmentPicker,
+  CLIENT_ATTACHMENT_HINT,
+  formatTime,
+  SupportReplyBox,
+  SupportThread,
+  uploadAttachments,
+} from '../support/SupportThread.js';
 
 /** Page d'où l'utilisateur est venu (lien du menu), jointe à la demande. */
 function usePreviousPage(): string | null {
@@ -81,8 +90,14 @@ function SupportForm({ onCancel }: { onCancel?: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const page = usePreviousPage();
+  const [files, setFiles] = useState<File[]>([]);
   const create = useMutation({
-    mutationFn: api.createSupportTicket,
+    // Les fichiers sont déposés d'abord : la demande n'est créée qu'avec ses pièces jointes.
+    mutationFn: async (input: Omit<SupportTicketCreate, 'attachments'>) =>
+      api.createSupportTicket({
+        ...input,
+        attachments: await uploadAttachments(api.supportUpload, files),
+      }),
     onSuccess: async (detail) => {
       queryClient.setQueryData(keys.supportTicket(detail.ticket.id), detail);
       await queryClient.invalidateQueries({ queryKey: keys.supportTickets, exact: true });
@@ -136,6 +151,7 @@ function SupportForm({ onCancel }: { onCancel?: () => void }) {
           aria-describedby="support-description-hint"
         />
       </label>
+      <AttachmentPicker files={files} onChange={setFiles} hint={CLIENT_ATTACHMENT_HINT} />
       <p className="hint">
         Pour nous aider, la demande indique aussi
         {page ? ` la page que vous consultiez (${page}),` : ''} votre navigateur et la taille de
@@ -144,7 +160,7 @@ function SupportForm({ onCancel }: { onCancel?: () => void }) {
       <MutationError error={create.error} />
       <div className="panel-actions">
         <button type="submit" disabled={create.isPending}>
-          {create.isPending ? 'Envoi…' : 'Envoyer'}
+          {create.isPending ? (files.length > 0 ? 'Envoi des fichiers…' : 'Envoi…') : 'Envoyer'}
         </button>
         {onCancel && (
           <button type="button" className="quiet" onClick={onCancel}>
@@ -171,7 +187,8 @@ export function SupportTicketPage() {
     },
   });
   const reply = useMutation({
-    mutationFn: (body: string) => api.replySupportTicket(ticketId, body),
+    mutationFn: ({ body, attachments }: { body: string; attachments: SupportAttachmentInput[] }) =>
+      api.replySupportTicket(ticketId, body, attachments),
     onSuccess: (result) => {
       queryClient.setQueryData(keys.supportTicket(ticketId), result);
       void queryClient.invalidateQueries({ queryKey: keys.supportTickets, exact: true });
@@ -207,7 +224,9 @@ export function SupportTicketPage() {
         label={ticket.status === 'resolue' ? 'Le problème persiste ? Répondez ici' : 'Répondre'}
         pending={reply.isPending}
         error={reply.error}
-        onSend={(body) => reply.mutateAsync(body)}
+        uploader={api.supportUpload}
+        attachmentHint={CLIENT_ATTACHMENT_HINT}
+        onSend={(body, attachments) => reply.mutateAsync({ body, attachments })}
       />
     </div>
   );

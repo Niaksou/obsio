@@ -176,6 +176,13 @@
       "when": 1797427623284,
       "tag": "0024_support_priority",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797427868689,
+      "tag": "0025_support_attachments",
+      "breakpoints": true
     }
   ]
 }

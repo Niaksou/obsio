@@ -61,15 +61,70 @@ export const supportBodySchema = z
   .min(1, 'Message vide')
   .max(5000, '5 000 caractères au plus');
 
+// --- Pièces jointes : captures et documents, des deux côtés du fil.
+
+export const SUPPORT_ATTACHMENT_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+] as const;
+export const SUPPORT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const SUPPORT_MAX_ATTACHMENTS = 5;
+
+export const supportUploadRequestSchema = z.object({
+  contentType: z.enum(SUPPORT_ATTACHMENT_TYPES),
+  size: z.int().positive().max(SUPPORT_ATTACHMENT_MAX_BYTES, '10 Mo au plus par fichier'),
+});
+export type SupportUploadRequest = z.infer<typeof supportUploadRequestSchema>;
+
+/** Fichier déposé, à joindre au message : sa clé dans le stockage et son nom d'origine. */
+export const supportAttachmentInputSchema = z.object({
+  key: z.string().min(1).max(300),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    // Nom affiché seulement : sans caractère de contrôle ni chemin.
+    .transform((name) =>
+      Array.from(name, (char) =>
+        char.charCodeAt(0) < 0x20 || char === '\u007f' || char === '/' || char === '\\'
+          ? '_'
+          : char,
+      ).join(''),
+    ),
+});
+export type SupportAttachmentInput = z.input<typeof supportAttachmentInputSchema>;
+
+const attachmentsInput = z
+  .array(supportAttachmentInputSchema)
+  .max(SUPPORT_MAX_ATTACHMENTS, `${SUPPORT_MAX_ATTACHMENTS} fichiers au plus par message`)
+  .default([]);
+
+export const supportAttachmentSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  contentType: z.enum(SUPPORT_ATTACHMENT_TYPES),
+  size: z.number().int(),
+  /** Lien de lecture signé, valable quelques minutes. */
+  url: z.url(),
+});
+export type SupportAttachment = z.infer<typeof supportAttachmentSchema>;
+
 export const supportTicketCreateSchema = z.object({
   kind: supportKindSchema,
   subject: z.string().trim().min(1, 'Sujet requis').max(200, '200 caractères au plus'),
   description: supportBodySchema,
   context: supportContextSchema.omit({ userAgent: true }),
+  attachments: attachmentsInput,
 });
 export type SupportTicketCreate = z.infer<typeof supportTicketCreateSchema>;
 
-export const supportMessageCreateSchema = z.object({ body: supportBodySchema });
+export const supportMessageCreateSchema = z.object({
+  body: supportBodySchema,
+  attachments: attachmentsInput,
+});
 export type SupportMessageCreate = z.infer<typeof supportMessageCreateSchema>;
 
 /** Message d'un fil : le premier est la description de la demande. */
@@ -79,6 +134,7 @@ export const supportMessageSchema = z.object({
   side: supportSideSchema,
   authorName: z.string(),
   body: z.string(),
+  attachments: z.array(supportAttachmentSchema),
 });
 export type SupportMessage = z.infer<typeof supportMessageSchema>;
 
@@ -135,6 +191,7 @@ export type ConsoleSupportTicketDetail = z.infer<typeof consoleSupportTicketDeta
 /** Réponse de l'équipe, avec l'état de la demande après elle (en cours par défaut). */
 export const consoleSupportReplySchema = z.object({
   body: supportBodySchema,
+  attachments: attachmentsInput,
   status: supportStatusSchema.optional(),
 });
 export type ConsoleSupportReply = z.infer<typeof consoleSupportReplySchema>;

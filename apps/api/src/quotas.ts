@@ -33,6 +33,12 @@ export const QUOTAS = {
     windowSeconds: 3600,
     label: '20 demandes au support par heure',
   },
+  supportUploads: {
+    name: 'support-envois',
+    max: 60,
+    windowSeconds: 3600,
+    label: '60 pièces jointes au support par heure',
+  },
 } satisfies Record<string, Quota>;
 
 /** Réponse 429 avec ce message, par le gestionnaire d'erreurs (`errors.ts`). */

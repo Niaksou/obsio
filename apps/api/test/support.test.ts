@@ -1,9 +1,9 @@
-import { defaultLicence } from '@obsio/shared';
+import { defaultLicence, type PresignedPost } from '@obsio/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { setStaff } from '../src/console/staff.js';
 import { createDatabase, withOrganisation } from '../src/db/client.js';
-import { supportMessage, supportTicket } from '../src/db/schema/index.js';
-import { buildTestApp, clientHelpers, resetDatabase, TestClient } from './helpers.js';
+import { supportAttachment, supportMessage, supportTicket } from '../src/db/schema/index.js';
+import { buildTestApp, clientHelpers, EICAR, resetDatabase, TestClient } from './helpers.js';
 import { saveLicence } from '../src/licences/licence.js';
 import { passkeySession as passkeySessionFor } from './passkey-session.js';
 
@@ -46,6 +46,117 @@ async function member(
   await join(client, invitationId);
   return client;
 }
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+/** Dépose un fichier comme le navigateur : formulaire signé, puis envoi direct au stockage. */
+async function upload(client: TestClient, path: string, bytes: Uint8Array | string, type: string) {
+  const size = typeof bytes === 'string' ? bytes.length : bytes.length;
+  const response = await client.post(path, { contentType: type, size });
+  expect(response.statusCode).toBe(200);
+  const post = response.json() as PresignedPost;
+  const form = new FormData();
+  for (const [name, value] of Object.entries(post.fields)) form.append(name, value);
+  form.append('file', new Blob([bytes], { type }));
+  expect((await fetch(post.url, { method: 'POST', body: form })).ok).toBe(true);
+  return post.key;
+}
+
+describe('Pièces jointes du support', () => {
+  it('le client et l’équipe joignent des fichiers vérifiés, lisibles des deux côtés', async () => {
+    const staff = await staffConsole();
+    const { admin, organisationId } = await openClient('Usine', 'Alice', 'alice@example.org');
+
+    const capture = await upload(admin, '/api/support/uploads', PNG, 'image/png');
+    expect(capture.startsWith(`organisations/${organisationId}/support/`)).toBe(true);
+    const created = await admin.post('/api/support/tickets', {
+      ...ticket(),
+      attachments: [{ key: capture, name: 'capture écran.png' }],
+    });
+    expect(created.statusCode).toBe(201);
+    const [first] = created.json().messages;
+    expect(first.attachments).toEqual([
+      expect.objectContaining({ name: 'capture écran.png', contentType: 'image/png', size: 11 }),
+    ]);
+    expect((await fetch(first.attachments[0].url)).ok).toBe(true);
+    const ticketId = created.json().ticket.id as string;
+
+    // Le même fichier ne se joint qu'une fois.
+    const again = await admin.post(`/api/support/tickets/${ticketId}/messages`, {
+      body: 'Encore',
+      attachments: [{ key: capture, name: 'capture.png' }],
+    });
+    expect(again.statusCode).toBe(400);
+
+    // L'équipe joint un PDF déposé sous le préfixe de ce client.
+    const pdf = await upload(
+      staff,
+      `/api/console/support/${organisationId}/uploads`,
+      '%PDF-1.7 mode opératoire',
+      'application/pdf',
+    );
+    const answered = await staff.post(
+      `/api/console/support/${organisationId}/${ticketId}/messages`,
+      { body: 'Voici la marche à suivre.', attachments: [{ key: pdf, name: 'procedure.pdf' }] },
+    );
+    expect(answered.statusCode).toBe(201);
+    const seen = (await admin.get(`/api/support/tickets/${ticketId}`)).json();
+    expect(seen.messages[1].attachments[0]).toMatchObject({
+      name: 'procedure.pdf',
+      contentType: 'application/pdf',
+    });
+
+    // Rien d'autre que les pièces jointes ne sort du cloisonnement.
+    const rows = await withOrganisation(ctx.db, organisationId, (tx) =>
+      tx.select().from(supportAttachment),
+    );
+    expect(rows).toHaveLength(2);
+    await expect(
+      withOrganisation(ctx.db, organisationId, (tx) => tx.delete(supportAttachment)),
+    ).rejects.toThrow();
+  });
+
+  it('refuse un fichier d’une autre organisation, déguisé ou infecté', async () => {
+    const a = await openClient('Usine A', 'Alice', 'alice@example.org');
+    const b = await openClient('Usine B', 'Bruno', 'bruno@example.org');
+    const foreign = await upload(b.admin, '/api/support/uploads', PNG, 'image/png');
+    const withFile = (key: string) => ({ ...ticket(), attachments: [{ key, name: 'x.png' }] });
+
+    expect((await a.admin.post('/api/support/tickets', withFile(foreign))).statusCode).toBe(400);
+
+    // Type déclaré PNG, contenu texte : la signature ne correspond pas.
+    const disguised = await upload(a.admin, '/api/support/uploads', 'pas une image', 'image/png');
+    expect((await a.admin.post('/api/support/tickets', withFile(disguised))).statusCode).toBe(400);
+
+    const infected = await upload(
+      a.admin,
+      '/api/support/uploads',
+      `%PDF-1.4 ${EICAR}`,
+      'application/pdf',
+    );
+    const refused = await a.admin.post('/api/support/tickets', withFile(infected));
+    expect(refused.statusCode).toBe(422);
+    expect(await ctx.storage.contentType(infected)).toBeNull();
+
+    // Aucune demande n'a été créée.
+    expect((await a.admin.get('/api/support/tickets')).json()).toEqual([]);
+  });
+
+  it('refuse un type ou une taille hors limites au moment du dépôt', async () => {
+    const { admin } = await openClient('Usine', 'Alice', 'alice@example.org');
+    expect(
+      (await admin.post('/api/support/uploads', { contentType: 'text/html', size: 10 })).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await admin.post('/api/support/uploads', {
+          contentType: 'image/png',
+          size: 10 * 1024 * 1024 + 1,
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+});
 
 describe('Demandes de support côté client', () => {
   it('chacun voit ses demandes, l’admin toutes celles de son organisation', async () => {

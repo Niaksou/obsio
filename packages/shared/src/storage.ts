@@ -26,3 +26,8 @@ export function floorPlanPrefix(organisationId: string, floorId: string) {
 export function proofPhotoPrefix(organisationId: string, reserveId: string) {
   return `${organisationPrefix(organisationId)}reserves/${reserveId}/proofs/`;
 }
+
+/** Préfixe des pièces jointes du support d'une organisation. */
+export function supportAttachmentPrefix(organisationId: string) {
+  return `${organisationPrefix(organisationId)}support/`;
+}

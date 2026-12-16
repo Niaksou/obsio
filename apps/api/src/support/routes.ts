@@ -4,14 +4,18 @@ import {
   consoleSupportTicketSchema,
   consoleStaffMemberSchema,
   consoleSupportUpdateSchema,
+  presignedPostSchema,
   supportMessageCreateSchema,
   supportTicketCreateSchema,
   supportTicketDetailSchema,
   supportTicketSchema,
+  supportUploadRequestSchema,
+  type SupportAttachmentInput,
 } from '@obsio/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { FileScanner } from '../antivirus.js';
 import { z } from 'zod';
 import type { Guards } from '../auth/guards.js';
 import type { ApiConfig } from '../config.js';
@@ -20,6 +24,8 @@ import { withOrganisation, type Database } from '../db/client.js';
 import { supportTicket } from '../db/schema/index.js';
 import type { EmailSender } from '../email/sender.js';
 import { QUOTAS, type Quotas } from '../quotas.js';
+import type { Storage } from '../storage.js';
+import { AttachmentError, attachmentUpload, verifyAttachments } from './attachments.js';
 import { notifyAssignee, notifyAuthor, notifyStaff } from './notify.js';
 import {
   addMessage,
@@ -47,7 +53,9 @@ export const supportRoutes: FastifyPluginAsyncZod<{
   config: ApiConfig;
   emailSender: EmailSender;
   quotas: Quotas;
-}> = async (app, { db, guards, config, emailSender, quotas }) => {
+  storage: Storage;
+  scanner: FileScanner;
+}> = async (app, { db, guards, config, emailSender, quotas, storage, scanner }) => {
   const { requireOrganisation, requireStaff } = guards;
   const open = { collaborator: true, readOnlyLicence: true };
 
@@ -55,12 +63,45 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     userId: request.user!.id,
     seesAll: request.organisation!.role === 'admin',
   });
+  const badRequest = { 400: messageSchema };
+
+  /**
+   * Pièces jointes vérifiées, ou null après avoir répondu 400 (fichier inconnu, déjà joint,
+   * illisible). Un fichier infecté lève InfectedFile, traité par le gestionnaire d'erreurs.
+   */
+  async function checked(
+    reply: FastifyReply,
+    organisationId: string,
+    inputs: SupportAttachmentInput[],
+  ) {
+    try {
+      return await verifyAttachments({ storage, scanner }, db, organisationId, inputs);
+    } catch (error) {
+      if (!(error instanceof AttachmentError)) throw error;
+      await reply.code(400).send({ message: error.message });
+      return null;
+    }
+  }
+
   const notifyDeps = (request: FastifyRequest) => ({
     db,
     config,
     emailSender,
     log: request.log,
   });
+
+  app.post(
+    '/api/support/uploads',
+    {
+      preHandler: requireOrganisation,
+      config: open,
+      schema: { body: supportUploadRequestSchema, response: { 200: presignedPostSchema } },
+    },
+    async (request) => {
+      await quotas.consume(QUOTAS.supportUploads, request.organisation!.id);
+      return attachmentUpload(storage, request.organisation!.id, request.body);
+    },
+  );
 
   app.get(
     '/api/support/tickets',
@@ -78,20 +119,26 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     {
       preHandler: requireOrganisation,
       config: open,
-      schema: { body: supportTicketCreateSchema, response: { 201: supportTicketDetailSchema } },
+      schema: {
+        body: supportTicketCreateSchema,
+        response: { 201: supportTicketDetailSchema, ...badRequest },
+      },
     },
     async (request, reply) => {
       const org = request.organisation!;
       const author = request.user!;
+      const attachments = await checked(reply, org.id, request.body.attachments);
+      if (!attachments) return reply;
       await quotas.consume(QUOTAS.support, org.id);
       const detail = await withOrganisation(db, org.id, async (tx) => {
         const created = await createTicket(tx, {
           ...request.body,
+          attachments,
           organisationId: org.id,
           authorId: author.id,
           userAgent: cleanUserAgent(request.headers['user-agent']),
         });
-        return (await ticketDetail(tx, viewerOf(request), created.id))!;
+        return (await ticketDetail(tx, storage, viewerOf(request), created.id))!;
       });
       await notifyStaff(
         notifyDeps(request),
@@ -114,7 +161,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const detail = await withOrganisation(db, request.organisation!.id, (tx) =>
-        ticketDetail(tx, viewerOf(request), request.params.id),
+        ticketDetail(tx, storage, viewerOf(request), request.params.id),
       );
       return detail ?? reply.code(404).send({ message: 'Demande introuvable' });
     },
@@ -128,7 +175,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
       schema: {
         params: z.object({ id: z.uuid() }),
         body: supportMessageCreateSchema,
-        response: { 201: supportTicketDetailSchema, ...notFound },
+        response: { 201: supportTicketDetailSchema, ...notFound, ...badRequest },
       },
     },
     async (request, reply) => {
@@ -138,14 +185,17 @@ export const supportRoutes: FastifyPluginAsyncZod<{
         findVisibleTicket(tx, viewer, request.params.id),
       );
       if (!found) return reply.code(404).send({ message: 'Demande introuvable' });
+      const attachments = await checked(reply, org.id, request.body.attachments);
+      if (!attachments) return reply;
       await quotas.consume(QUOTAS.support, org.id);
       const detail = await withOrganisation(db, org.id, async (tx) => {
         await addMessage(tx, found, {
           authorId: viewer.userId,
           side: 'client',
           body: request.body.body,
+          attachments,
         });
-        return (await ticketDetail(tx, viewer, found.id))!;
+        return (await ticketDetail(tx, storage, viewer, found.id))!;
       });
       await notifyStaff(notifyDeps(request), found, {
         organisationName: org.name,
@@ -180,7 +230,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const { organisationId, id } = request.params;
-      const detail = await consoleTicket(db, organisationId, id);
+      const detail = await consoleTicket(db, storage, organisationId, id);
       return detail ?? reply.code(404).send({ message: 'Demande introuvable' });
     },
   );
@@ -194,13 +244,33 @@ export const supportRoutes: FastifyPluginAsyncZod<{
   }
 
   app.post(
+    '/api/console/support/:organisationId/uploads',
+    {
+      preHandler: requireStaff,
+      schema: {
+        params: z.object({ organisationId: z.uuid() }),
+        body: supportUploadRequestSchema,
+        response: { 200: presignedPostSchema, ...notFound },
+      },
+    },
+    async (request, reply) => {
+      const { organisationId } = request.params;
+      const org = await db.query.organisation.findFirst({
+        where: (o, { eq: is }) => is(o.id, organisationId),
+      });
+      if (!org) return reply.code(404).send({ message: 'Client introuvable' });
+      return attachmentUpload(storage, organisationId, request.body);
+    },
+  );
+
+  app.post(
     '/api/console/support/:organisationId/:id/messages',
     {
       preHandler: requireStaff,
       schema: {
         params: ticketParams,
         body: consoleSupportReplySchema,
-        response: { 201: consoleSupportTicketDetailSchema, ...notFound },
+        response: { 201: consoleSupportTicketDetailSchema, ...notFound, ...badRequest },
       },
     },
     async (request, reply) => {
@@ -208,8 +278,16 @@ export const supportRoutes: FastifyPluginAsyncZod<{
       const found = await staffTicket(organisationId, id);
       if (!found) return reply.code(404).send({ message: 'Demande introuvable' });
       const { body, status } = request.body;
+      const attachments = await checked(reply, organisationId, request.body.attachments);
+      if (!attachments) return reply;
       const updated = await withOrganisation(db, organisationId, (tx) =>
-        addMessage(tx, found, { authorId: request.user!.id, side: 'equipe', body, status }),
+        addMessage(tx, found, {
+          authorId: request.user!.id,
+          side: 'equipe',
+          body,
+          attachments,
+          status,
+        }),
       );
       // Journal : le fait d'avoir répondu et l'état, jamais le texte.
       await audit(db, {
@@ -224,7 +302,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
         },
       });
       await notifyAuthor(notifyDeps(request), found, { authorName: request.user!.name, body });
-      return reply.code(201).send((await consoleTicket(db, organisationId, id))!);
+      return reply.code(201).send((await consoleTicket(db, storage, organisationId, id))!);
     },
   );
 
@@ -246,7 +324,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const { organisationId, id } = request.params;
-      const before = await consoleTicket(db, organisationId, id);
+      const before = await consoleTicket(db, storage, organisationId, id);
       if (!before) return reply.code(404).send({ message: 'Demande introuvable' });
       const { status, priority, assigneeId } = request.body;
       const ticket = before.ticket;
@@ -297,7 +375,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
           organisationName: ticket.organisationName,
         });
       }
-      return (await consoleTicket(db, organisationId, id))!;
+      return (await consoleTicket(db, storage, organisationId, id))!;
     },
   );
 };
