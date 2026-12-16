@@ -21,6 +21,7 @@ import {
   reserveEvent,
   reserveSource,
   site,
+  supportTicket,
   zone,
 } from '../db/schema/index.js';
 
@@ -52,6 +53,8 @@ export const ORGANISATION_TABLES = [
   // Dossiers de preuves émis ; leurs fichiers sont sous organisations/<id>/ comme les autres.
   { table: issuedDocument },
   { table: pageView },
+  // Demandes adressées au support d'Obsio, avec leur réponse.
+  { table: supportTicket },
 ] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
