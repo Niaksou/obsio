@@ -179,6 +179,10 @@ export const consoleSupportTicketSchema = z.object({
   priority: supportPrioritySchema,
   /** Membre de l'équipe Obsio qui suit la demande. */
   assignee: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  /** Premier message du client resté sans réponse ; null si rien n'attend l'équipe. */
+  awaitingSince: z.iso.datetime().nullable(),
+  firstResponseAt: z.iso.datetime().nullable(),
+  resolvedAt: z.iso.datetime().nullable(),
 });
 export type ConsoleSupportTicket = z.infer<typeof consoleSupportTicketSchema>;
 

@@ -1,4 +1,5 @@
 import {
+  supportDueAt,
   supportKindSchema,
   supportPrioritySchema,
   type ConsoleSupportTicket,
@@ -13,9 +14,22 @@ import {
 export const awaitsTeam = (ticket: ConsoleSupportTicket) =>
   ticket.lastMessageSide === 'client' && ticket.status !== 'resolue';
 
+/** Échéance de la réponse attendue (2 jours ouvrés), ou null si rien n'attend l'équipe. */
+export function dueAt(ticket: ConsoleSupportTicket): Date | null {
+  if (ticket.status === 'resolue' || !ticket.awaitingSince) return null;
+  return supportDueAt(ticket.awaitingSince);
+}
+
+/** Réponse attendue au-delà de l'engagement de deux jours ouvrés. */
+export const isLate = (ticket: ConsoleSupportTicket, now = Date.now()) => {
+  const due = dueAt(ticket);
+  return due !== null && due.getTime() < now;
+};
+
 export const VIEWS = {
   a_traiter: { label: 'À traiter', keep: (t: ConsoleSupportTicket) => t.status !== 'resolue' },
   attente: { label: 'Attendent une réponse', keep: awaitsTeam },
+  retard: { label: 'En retard', keep: (t: ConsoleSupportTicket) => isLate(t) },
   resolues: { label: 'Résolues', keep: (t: ConsoleSupportTicket) => t.status === 'resolue' },
   toutes: { label: 'Toutes', keep: () => true },
 } as const;
@@ -97,4 +111,39 @@ export function sortTickets(tickets: ConsoleSupportTicket[]) {
   return [...tickets].sort(
     (a, b) => rank(a) - rank(b) || b.lastMessageAt.localeCompare(a.lastMessageAt),
   );
+}
+
+const median = (values: number[]) => {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+};
+
+const HOUR = 3_600_000;
+
+/**
+ * Délais des demandes reçues sur la période : première réponse et résolution (médianes, en
+ * heures), part des premières réponses dans l'engagement, demandes en retard aujourd'hui.
+ */
+export function supportStats(tickets: ConsoleSupportTicket[], days: number, now = Date.now()) {
+  const since = now - days * 86_400_000;
+  const received = tickets.filter((t) => Date.parse(t.createdAt) >= since);
+  const answered = received.filter((t) => t.firstResponseAt);
+  const onTime = answered.filter(
+    (t) => Date.parse(t.firstResponseAt!) <= supportDueAt(t.createdAt).getTime(),
+  );
+  const resolved = received.filter((t) => t.resolvedAt);
+  return {
+    received: received.length,
+    answered: answered.length,
+    onTimeShare: answered.length ? onTime.length / answered.length : null,
+    medianFirstResponseHours: median(
+      answered.map((t) => (Date.parse(t.firstResponseAt!) - Date.parse(t.createdAt)) / HOUR),
+    ),
+    medianResolutionHours: median(
+      resolved.map((t) => (Date.parse(t.resolvedAt!) - Date.parse(t.createdAt)) / HOUR),
+    ),
+    late: tickets.filter((t) => isLate(t, now)).length,
+  };
 }

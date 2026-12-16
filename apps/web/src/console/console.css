@@ -922,10 +922,36 @@
   max-width: 760px;
 }
 
-.support-waiting {
+.support-waiting,
+.support-late {
   display: block;
   font-size: 0.8125rem;
-  color: var(--copper-deep);
+  color: var(--muted);
+}
+
+.support-late {
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.support-late-figure {
+  color: var(--danger);
+}
+
+.support-figures {
+  display: grid;
+  gap: 12px;
+}
+
+.support-figures-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.support-figures-head h2 {
+  margin: 0;
 }
 
 .support-after {

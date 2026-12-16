@@ -187,7 +187,7 @@ export async function createTicket(
  */
 export async function addMessage(
   tx: Transaction,
-  ticket: Pick<Row, 'id' | 'organisationId' | 'status'>,
+  ticket: Pick<Row, 'id' | 'organisationId' | 'status' | 'awaitingSince' | 'firstResponseAt'>,
   message: {
     authorId: string;
     side: SupportSide;
@@ -215,12 +215,34 @@ export async function addMessage(
       : ticket.status === 'nouvelle'
         ? 'nouvelle'
         : 'en_cours';
+  // Délais : le client attend depuis son premier message resté sans réponse ; une réponse de
+  // l'équipe arrête l'attente.
+  const delays =
+    message.side === 'client'
+      ? { awaitingSince: ticket.awaitingSince ?? now }
+      : { awaitingSince: null, firstResponseAt: ticket.firstResponseAt ?? now };
   const [updated] = await tx
     .update(supportTicket)
-    .set({ status, lastMessageAt: now, lastMessageSide: message.side })
+    .set({
+      status,
+      lastMessageAt: now,
+      lastMessageSide: message.side,
+      ...delays,
+      ...statusDates(status, now),
+    })
     .where(eq(supportTicket.id, ticket.id))
     .returning();
   return updated!;
+}
+
+/**
+ * Dates qui suivent l'état : résolue, l'attente s'arrête et la résolution est datée ; rouverte,
+ * la date de résolution s'efface.
+ */
+export function statusDates(status: SupportStatus, now = new Date()) {
+  return status === 'resolue'
+    ? { resolvedAt: now, awaitingSince: null }
+    : { resolvedAt: null as Date | null };
 }
 
 /** Demande visible par un membre, sans son fil (pour y répondre). */
@@ -273,6 +295,9 @@ function toConsoleTicket(
     context: row.ticket.context,
     updatedAt: row.ticket.updatedAt.toISOString(),
     priority: row.ticket.priority,
+    awaitingSince: row.ticket.awaitingSince?.toISOString() ?? null,
+    firstResponseAt: row.ticket.firstResponseAt?.toISOString() ?? null,
+    resolvedAt: row.ticket.resolvedAt?.toISOString() ?? null,
     assignee:
       row.ticket.assigneeId && row.assigneeName
         ? { id: row.ticket.assigneeId, name: row.assigneeName }

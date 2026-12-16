@@ -30,6 +30,9 @@ import { formatTime, SupportReplyBox, SupportThread } from '../support/SupportTh
 import {
   applyFilters,
   awaitsTeam,
+  dueAt,
+  isLate,
+  supportStats,
   PERIODS,
   readFilters,
   sortTickets,
@@ -43,6 +46,78 @@ const iconProps = { size: 18, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
 /** Demandes qui attendent une réponse de l'équipe, pour le compteur de la barre. */
 export const openTickets = (tickets: ConsoleSupportTicket[]) => tickets.filter(awaitsTeam).length;
+
+const dayFormat = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+const percent = new Intl.NumberFormat('fr-FR', { style: 'percent' });
+
+/** Durée lisible : en heures sous deux jours, sinon en jours. */
+function formatHours(hours: number | null) {
+  if (hours === null) return '—';
+  if (hours < 1) return 'moins d’1 h';
+  if (hours < 48) return `${Math.round(hours)} h`;
+  return `${Math.round(hours / 24)} j`;
+}
+
+/** Où en est la réponse attendue : échéance, ou retard. */
+function Deadline({ ticket }: { ticket: ConsoleSupportTicket }) {
+  const due = dueAt(ticket);
+  if (!due) return null;
+  return isLate(ticket) ? (
+    <span className="support-late">En retard, due le {dayFormat.format(due)}</span>
+  ) : (
+    <span className="support-waiting">Réponse avant {dayFormat.format(due)} soir</span>
+  );
+}
+
+/** Délais de réponse sur 30 ou 90 jours, d'après les demandes reçues. */
+function SupportFigures({ tickets }: { tickets: ConsoleSupportTicket[] }) {
+  const [days, setDays] = useState(30);
+  const stats = supportStats(tickets, days);
+  return (
+    <section className="support-figures" aria-label="Délais de réponse">
+      <div className="support-figures-head">
+        <h2>Délais de réponse</h2>
+        <div className="segmented segmented-small" role="group" aria-label="Période">
+          {[30, 90].map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={days === value}
+              onClick={() => setDays(value)}
+            >
+              {value} jours
+            </button>
+          ))}
+        </div>
+      </div>
+      <dl className="console-figures">
+        <div className="lead">
+          <dt>Dans les 2 jours ouvrés</dt>
+          <dd>{stats.onTimeShare === null ? '—' : percent.format(stats.onTimeShare)}</dd>
+          <span className="lead-note">
+            des premières réponses ({stats.answered} sur {stats.received} demandes reçues)
+          </span>
+        </div>
+        <div>
+          <dt>Première réponse, médiane</dt>
+          <dd>{formatHours(stats.medianFirstResponseHours)}</dd>
+        </div>
+        <div>
+          <dt>Résolution, médiane</dt>
+          <dd>{formatHours(stats.medianResolutionHours)}</dd>
+        </div>
+        <div>
+          <dt>En retard aujourd’hui</dt>
+          <dd className={stats.late > 0 ? 'support-late-figure' : undefined}>{stats.late}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
 
 const ticketPath = (t: ConsoleSupportTicket) => `/console/support/${t.organisationId}/${t.id}`;
 
@@ -116,6 +191,8 @@ export function SupportPage() {
           ))}
         </div>
       </div>
+
+      {tickets && !q && <SupportFigures tickets={tickets} />}
 
       <div className="support-filters">
         <label className="support-search">
@@ -294,9 +371,7 @@ export function SupportPage() {
                   </td>
                   <td className="muted-cell" data-label="Dernier message">
                     {formatTime(ticket.lastMessageAt)}
-                    {awaitsTeam(ticket) && (
-                      <span className="support-waiting">Attend une réponse</span>
-                    )}
+                    {awaitsTeam(ticket) && <Deadline ticket={ticket} />}
                   </td>
                   <td data-label="État">
                     <StatusBadge status={ticket.status} />
@@ -386,6 +461,7 @@ function TicketPanel({ ticket }: { ticket: ConsoleSupportTicket }) {
         <h2>Demande</h2>
         <StatusBadge status={ticket.status} />
       </div>
+      <Deadline ticket={ticket} />
       <div className="segmented segmented-small" role="group" aria-label="État">
         {SUPPORT_STATUSES.map((status) => (
           <button

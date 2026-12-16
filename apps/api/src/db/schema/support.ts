@@ -51,6 +51,13 @@ export const supportTicket = pgTable(
     lastMessageSide: supportSide('last_message_side').notNull().default('client'),
     /** Dernière lecture du fil par l'auteur : une réponse plus récente est « nouvelle ». */
     authorReadAt: timestamp('author_read_at', { withTimezone: true }),
+    /**
+     * Délais de réponse : premier message du client resté sans réponse (null si l'équipe a
+     * répondu en dernier, ou demande résolue), première réponse de l'équipe, résolution.
+     */
+    awaitingSince: timestamp('awaiting_since', { withTimezone: true }).defaultNow(),
+    firstResponseAt: timestamp('first_response_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     ...timestamps,
   },
   (table) => [

@@ -404,6 +404,44 @@ describe('Demandes de support dans la console', () => {
     expect(await search('')).toHaveLength(2);
   });
 
+  it('date l’attente, la première réponse et la résolution', async () => {
+    const staff = await staffConsole();
+    const { admin, organisationId } = await openClient('Usine', 'Alice', 'alice@example.org');
+    const created = (await admin.post('/api/support/tickets', ticket())).json().ticket;
+    const path = `/api/console/support/${organisationId}/${created.id}`;
+    const dates = async () => {
+      const { awaitingSince, firstResponseAt, resolvedAt } = (await staff.get(path)).json().ticket;
+      return { awaitingSince, firstResponseAt, resolvedAt };
+    };
+
+    const start = await dates();
+    expect(start).toMatchObject({ firstResponseAt: null, resolvedAt: null });
+    expect(start.awaitingSince).toBe(created.createdAt);
+
+    await staff.post(`${path}/messages`, { body: 'On regarde.' });
+    const answered = await dates();
+    expect(answered.awaitingSince).toBeNull();
+    expect(answered.firstResponseAt).not.toBeNull();
+
+    // Deux relances : l'attente court depuis la première.
+    await admin.post(`/api/support/tickets/${created.id}/messages`, { body: 'Et alors ?' });
+    const waiting = (await dates()).awaitingSince;
+    await admin.post(`/api/support/tickets/${created.id}/messages`, { body: 'Toujours rien.' });
+    expect((await dates()).awaitingSince).toBe(waiting);
+
+    // Une seconde réponse ne change pas la date de la première.
+    await staff.post(`${path}/messages`, { body: 'Corrigé.', status: 'resolue' });
+    const resolved = await dates();
+    expect(resolved.firstResponseAt).toBe(answered.firstResponseAt);
+    expect(resolved).toMatchObject({ awaitingSince: null, resolvedAt: expect.any(String) });
+
+    // Rouverte par le client : de nouveau en attente, plus résolue.
+    await admin.post(`/api/support/tickets/${created.id}/messages`, { body: 'Revenu.' });
+    const reopened = await dates();
+    expect(reopened.resolvedAt).toBeNull();
+    expect(reopened.awaitingSince).not.toBeNull();
+  });
+
   it('reste fermée aux comptes clients et répond 404 pour une demande d’un autre client', async () => {
     const staff = await staffConsole();
     const a = await openClient('Usine A', 'Alice', 'alice@example.org');

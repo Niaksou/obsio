@@ -1,6 +1,13 @@
 import type { ConsoleSupportTicket } from '@obsio/shared';
 import { describe, expect, it } from 'vitest';
-import { applyFilters, readFilters, sortTickets, writeFilters } from './supportFilters.js';
+import {
+  applyFilters,
+  isLate,
+  readFilters,
+  sortTickets,
+  supportStats,
+  writeFilters,
+} from './supportFilters.js';
 
 const now = Date.parse('2026-12-16T12:00:00Z');
 
@@ -23,6 +30,9 @@ function ticket(id: string, changes: Partial<ConsoleSupportTicket> = {}): Consol
     updatedAt: '2026-12-15T09:00:00Z',
     priority: 'normale',
     assignee: null,
+    awaitingSince: '2026-12-15T09:00:00Z',
+    firstResponseAt: null,
+    resolvedAt: null,
     ...changes,
   };
 }
@@ -71,5 +81,48 @@ describe('filtres du support', () => {
 
   it('met les urgentes en tête', () => {
     expect(ids(sortTickets(tickets))).toEqual(['c', 'd', 'a', 'b']);
+  });
+});
+
+describe('délais de réponse', () => {
+  // Mardi 15 décembre 2026, 10 h à Paris : due le jeudi 17 au soir.
+  const waiting = ticket('w', { awaitingSince: '2026-12-15T09:00:00Z' });
+
+  it('en retard après la fin du 2e jour ouvré', () => {
+    expect(isLate(waiting, Date.parse('2026-12-17T22:00:00Z'))).toBe(false);
+    expect(isLate(waiting, Date.parse('2026-12-17T23:00:00Z'))).toBe(true);
+    expect(isLate({ ...waiting, status: 'resolue' }, Date.parse('2027-01-10T00:00:00Z'))).toBe(
+      false,
+    );
+    expect(isLate({ ...waiting, awaitingSince: null }, Date.parse('2027-01-10T00:00:00Z'))).toBe(
+      false,
+    );
+  });
+
+  it('mesure la première réponse, la résolution et la part dans l’engagement', () => {
+    const list = [
+      ticket('1', {
+        createdAt: '2026-12-01T09:00:00Z',
+        firstResponseAt: '2026-12-01T13:00:00Z',
+        resolvedAt: '2026-12-02T09:00:00Z',
+        awaitingSince: null,
+      }),
+      ticket('2', {
+        createdAt: '2026-12-07T09:00:00Z',
+        // Lundi → réponse le vendredi suivant : hors engagement (due le mercredi soir).
+        firstResponseAt: '2026-12-11T09:00:00Z',
+        awaitingSince: null,
+      }),
+      ticket('3', { createdAt: '2026-12-10T09:00:00Z', awaitingSince: '2026-12-10T09:00:00Z' }),
+      ticket('vieux', { createdAt: '2026-09-01T09:00:00Z', awaitingSince: null }),
+    ];
+    expect(supportStats(list, 30, now)).toEqual({
+      received: 3,
+      answered: 2,
+      onTimeShare: 0.5,
+      medianFirstResponseHours: (4 + 96) / 2,
+      medianResolutionHours: 24,
+      late: 1,
+    });
   });
 });

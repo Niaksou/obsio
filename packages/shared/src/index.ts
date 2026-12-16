@@ -16,3 +16,4 @@ export * from './licence.js';
 export * from './usage.js';
 export * from './documents.js';
 export * from './support.js';
+export * from './businessDays.js';

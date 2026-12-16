@@ -36,6 +36,7 @@ import {
   findVisibleTicket,
   listTickets,
   staffMembers,
+  statusDates,
   ticketDetail,
   type Viewer,
 } from './tickets.js';
@@ -359,7 +360,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
         tx
           .update(supportTicket)
           .set({
-            ...(changes.etat ? { status } : {}),
+            ...(changes.etat && status ? { status, ...statusDates(status) } : {}),
             ...(changes.priorite ? { priority } : {}),
             ...(changes.responsable ? { assigneeId: newAssignee?.id ?? null } : {}),
           })
