@@ -23,6 +23,7 @@ import {
   SupportThread,
   uploadAttachments,
 } from '../support/SupportThread.js';
+import { splitTickets } from '../support/clientTickets.js';
 
 /** Page d'où l'utilisateur est venu (lien du menu), jointe à la demande. */
 function usePreviousPage(): string | null {
@@ -43,6 +44,7 @@ export function SupportPage() {
   const tickets = useQuery({ queryKey: keys.supportTickets, queryFn: api.supportTickets });
   const [writing, setWriting] = useState(false);
   const empty = tickets.data?.length === 0;
+  const lists = tickets.data ? splitTickets(tickets.data) : null;
 
   return (
     <div className="page">
@@ -64,26 +66,44 @@ export function SupportPage() {
       {tickets.isPending && <Loading inline />}
       {tickets.error && <p className="error">{tickets.error.message}</p>}
       {empty && <p className="empty">Aucune demande pour l’instant.</p>}
-      {tickets.data && tickets.data.length > 0 && (
-        <ul className="rows">
-          {tickets.data.map((ticket) => (
-            <li key={ticket.id}>
-              <Link to={`/support/${ticket.id}`} className="row-link support-row">
-                <span className="row-title">{ticket.subject}</span>
-                <span className="row-meta">
-                  {SUPPORT_KIND_LABELS[ticket.kind]} · {formatDay(ticket.lastMessageAt)}
-                  {!ticket.mine && ` · ${ticket.authorName}`}
-                </span>
-                <span className="support-row-end">
-                  {ticket.unread && <span className="support-unread">Nouvelle réponse</span>}
-                  <StatusBadge status={ticket.status} />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      {lists && lists.current.length === 0 && !empty && (
+        <p className="empty">Aucune demande en cours</p>
+      )}
+      {lists && lists.current.length > 0 && <TicketRows tickets={lists.current} />}
+      {lists && lists.resolved.length > 0 && (
+        <details className="due-more support-resolved">
+          <summary>
+            Demandes résolues <span className="count">{lists.resolved.length}</span>
+          </summary>
+          <p className="hint">
+            Répondre à une demande résolue la rouvre, avec tout son historique.
+          </p>
+          <TicketRows tickets={lists.resolved} />
+        </details>
       )}
     </div>
+  );
+}
+
+function TicketRows({ tickets }: { tickets: SupportTicket[] }) {
+  return (
+    <ul className="rows">
+      {tickets.map((ticket) => (
+        <li key={ticket.id}>
+          <Link to={`/support/${ticket.id}`} className="row-link support-row">
+            <span className="row-title">{ticket.subject}</span>
+            <span className="row-meta">
+              {SUPPORT_KIND_LABELS[ticket.kind]} · {formatDay(ticket.lastMessageAt)}
+              {!ticket.mine && ` · ${ticket.authorName}`}
+            </span>
+            <span className="support-row-end">
+              {ticket.unread && <span className="support-unread">Nouvelle réponse</span>}
+              <StatusBadge status={ticket.status} />
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
