@@ -1,5 +1,7 @@
 import {
   BILLING_PERIOD_LABELS,
+  MAILING_CATEGORY_LABELS,
+  type ClientMailing,
   BILLING_PERIODS,
   CONTACT_ROLE_LABELS,
   CONTACT_ROLES,
@@ -15,6 +17,7 @@ import {
 } from '@obsio/shared';
 import { FileText, Mail, Pencil, Phone, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { uploadToStorage } from '../api.js';
 import { ConfirmButton } from '../components/ConfirmButton.js';
 import { Loading } from '../components/Loading.js';
@@ -49,6 +52,7 @@ export function AccountSections({ clientId }: { clientId: string }) {
       <ContractSection clientId={clientId} contracts={data.contracts} />
       <ContactsSection clientId={clientId} contacts={data.contacts} />
       <NotesSection clientId={clientId} notes={data.notes} />
+      {data.mailings.length > 0 && <MailingsSection mailings={data.mailings} />}
     </>
   );
 }
@@ -515,6 +519,38 @@ function NotesSection({
           ))}
         </ol>
       )}
+    </section>
+  );
+}
+
+// --- E-mails reçus (annonces de la console)
+
+function MailingsSection({ mailings }: { mailings: ClientMailing[] }) {
+  return (
+    <section className="usage-card account-card">
+      <div className="usage-card-head">
+        <h2>E-mails reçus</h2>
+        <p className="hint">Annonces envoyées à ses admins depuis la console</p>
+      </div>
+      <ul className="account-list">
+        {mailings.map((mailing) => (
+          <li key={mailing.id}>
+            <Link to={`/console/annonces/emails/${mailing.id}`} className="account-name">
+              {mailing.subject}
+            </Link>
+            <small>
+              {MAILING_CATEGORY_LABELS[mailing.category]} · {formatTime(mailing.createdAt)} ·{' '}
+              {mailing.recipients
+                .map((r) =>
+                  r.status === 'envoye'
+                    ? r.email
+                    : `${r.email} (${r.status === 'echec' ? 'en échec' : 'en attente'})`,
+                )
+                .join(', ')}
+            </small>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

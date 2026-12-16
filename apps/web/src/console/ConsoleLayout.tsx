@@ -136,6 +136,7 @@ function ConsoleShell() {
               </span>
             )}
           </NavLink>
+          <NavLink to="/console/annonces">Annonces</NavLink>
           <NavLink to="/console/usage">Usage</NavLink>
           <NavLink to="/console/journal">Journal</NavLink>
         </nav>

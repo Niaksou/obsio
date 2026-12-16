@@ -28,6 +28,7 @@ const ACTIONS: Record<string, string> = {
   'client.contrat.ajoute': 'Contrat ajouté',
   'client.contrat.modifie': 'Contrat modifié',
   'client.note.ajoutee': 'Note interne ajoutée',
+  'clients.email.envoye': 'E-mail envoyé aux clients',
 };
 
 const FIELDS: Record<string, string> = {
@@ -53,6 +54,7 @@ function Details({ entry }: { entry: ConsoleAuditEntry }) {
   if (entry.action === 'client.cree') return null;
   if (entry.action.startsWith('support.')) return <SupportDetails entry={entry} />;
   if (entry.action.startsWith('client.')) return <AccountDetails entry={entry} />;
+  if (entry.action === 'clients.email.envoye') return <MailingDetails entry={entry} />;
   const changes = Object.entries(entry.details) as [string, { avant: unknown; apres: unknown }][];
   return (
     <ul className="audit-changes">
@@ -79,6 +81,29 @@ const priorityLabel = (raw: unknown) => {
 type Change = { avant: unknown; apres: unknown };
 
 const endLabel = (raw: unknown) => (raw ? dayFormat.format(new Date(String(raw))) : 'sans fin');
+
+/** E-mail aux clients : combien de clients et de destinataires, lien vers l'envoi. */
+function MailingDetails({ entry }: { entry: ConsoleAuditEntry }) {
+  const { email, clients, destinataires } = entry.details as {
+    email?: string;
+    clients?: number;
+    destinataires?: number;
+  };
+  return (
+    <ul className="audit-changes">
+      <li>
+        {clients} client{clients === 1 ? '' : 's'}, {destinataires} destinataire
+        {destinataires === 1 ? '' : 's'}
+        {email && (
+          <>
+            {' '}
+            · <Link to={`/console/annonces/emails/${email}`}>voir l’envoi</Link>
+          </>
+        )}
+      </li>
+    </ul>
+  );
+}
 
 /** Registre commercial : seulement ce qui change sur un contrat, jamais de donnée personnelle. */
 function AccountDetails({ entry }: { entry: ConsoleAuditEntry }) {

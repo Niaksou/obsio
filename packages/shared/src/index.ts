@@ -18,3 +18,4 @@ export * from './documents.js';
 export * from './support.js';
 export * from './businessDays.js';
 export * from './account.js';
+export * from './announcements.js';

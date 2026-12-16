@@ -1272,3 +1272,120 @@ button.secondary.support-mine[aria-pressed='true']:hover:not(:disabled) {
     grid-row: 2;
   }
 }
+
+/* --- Annonces : e-mail aux admins des clients, et les envois passés */
+
+.announce-card {
+  max-width: 760px;
+}
+
+.announce-card h2,
+.announce-history h2 {
+  margin: 0;
+}
+
+.announce-form {
+  display: grid;
+  gap: 16px;
+}
+
+.announce-form textarea {
+  width: 100%;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.announce-form label > .hint {
+  font-weight: 400;
+}
+
+.announce-audience {
+  display: grid;
+  gap: 8px;
+}
+
+.announce-radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.announce-radio input {
+  width: auto;
+}
+
+.announce-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.announce-picker ul {
+  display: grid;
+  max-height: 240px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.announce-picker li label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.announce-picker li label:hover {
+  background: var(--surface-tint);
+}
+
+.announce-picker li input {
+  width: auto;
+}
+
+.announce-reach {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.announce-missing,
+.announce-failed {
+  color: var(--danger);
+}
+
+.announce-missing {
+  font-size: 0.875rem;
+}
+
+.announce-history {
+  display: grid;
+  gap: 12px;
+}
+
+.announce-message {
+  max-width: 760px;
+}
+
+.announce-status {
+  font-size: 0.875rem;
+}
+
+.announce-envoye {
+  color: var(--done);
+}
+
+.announce-en_attente {
+  color: var(--muted);
+}
+
+.announce-echec {
+  font-weight: 500;
+  color: var(--danger);
+}

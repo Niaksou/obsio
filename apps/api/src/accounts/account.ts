@@ -8,6 +8,7 @@ import {
 } from '@obsio/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
+import { clientMailings } from '../announcements/mailings.js';
 import type { Database } from '../db/client.js';
 import { clientContact, clientContract, clientNote } from '../db/schema/index.js';
 import { verifiedContentType, type FileCheckDependencies } from '../file-signature.js';
@@ -52,7 +53,7 @@ export async function clientAccount(
   storage: Storage,
   organisationId: string,
 ): Promise<ClientAccount> {
-  const [contacts, contracts, notes] = await Promise.all([
+  const [contacts, contracts, notes, mailings] = await Promise.all([
     db
       .select()
       .from(clientContact)
@@ -68,6 +69,7 @@ export async function clientAccount(
       .from(clientNote)
       .where(eq(clientNote.clientOrganisationId, organisationId))
       .orderBy(desc(clientNote.createdAt)),
+    clientMailings(db, organisationId),
   ]);
   return {
     contacts: contacts.map((row) => ({
@@ -86,6 +88,7 @@ export async function clientAccount(
       authorName: row.authorName,
       body: row.body,
     })),
+    mailings,
   };
 }
 

@@ -68,6 +68,12 @@ const consolePages = {
   audit: lazy(() =>
     import('./console/AuditPage.js').then((module) => ({ default: module.AuditPage })),
   ),
+  announcements: lazy(() =>
+    import('./console/AnnouncementsPage.js').then((m) => ({ default: m.AnnouncementsPage })),
+  ),
+  mailing: lazy(() =>
+    import('./console/AnnouncementsPage.js').then((m) => ({ default: m.MailingPage })),
+  ),
 };
 
 const lazyPage = (page: ReactNode) => (
@@ -150,6 +156,8 @@ const router = createBrowserRouter([
             path: 'support/:organisationId/:ticketId',
             element: lazyPage(<consolePages.supportTicket />),
           },
+          { path: 'annonces', element: lazyPage(<consolePages.announcements />) },
+          { path: 'annonces/emails/:mailingId', element: lazyPage(<consolePages.mailing />) },
           { path: 'journal', element: lazyPage(<consolePages.audit />) },
         ],
       },

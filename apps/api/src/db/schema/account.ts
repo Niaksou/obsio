@@ -1,4 +1,10 @@
-import { BILLING_PERIODS, CONTACT_ROLES, LICENCE_PLANS } from '@obsio/shared';
+import {
+  BILLING_PERIODS,
+  CONTACT_ROLES,
+  LICENCE_PLANS,
+  MAILING_CATEGORIES,
+  RECIPIENT_STATUSES,
+} from '@obsio/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -86,4 +92,44 @@ export const clientNote = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index().on(table.clientOrganisationId, table.createdAt)],
+);
+
+// Annonces de l'éditeur aux clients : e-mails aux admins, avec chaque destinataire gardé comme
+// preuve de l'envoi (préavis de 30 jours avant un nouveau sous-traitant, par exemple).
+
+export const mailingCategory = pgEnum('mailing_category', MAILING_CATEGORIES);
+export const recipientStatus = pgEnum('recipient_status', RECIPIENT_STATUSES);
+
+/** E-mail envoyé aux clients : ni modifié ni supprimé par l'application. */
+export const clientMailing = pgTable(
+  'client_mailing',
+  {
+    id: id(),
+    category: mailingCategory('category').notNull(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    allClients: boolean('all_clients').notNull(),
+    sentBy: uuid('sent_by').references(() => user.id, { onDelete: 'set null' }),
+    senderName: text('sender_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index().on(table.createdAt)],
+);
+
+/** Un destinataire d'un e-mail : seul son état d'envoi change, jamais supprimé. */
+export const clientMailingRecipient = pgTable(
+  'client_mailing_recipient',
+  {
+    id: id(),
+    mailingId: uuid('mailing_id')
+      .notNull()
+      .references(() => clientMailing.id),
+    clientOrganisationId: uuid('client_organisation_id').notNull(),
+    /** Nom du client à l'envoi : lisible après la suppression de son organisation. */
+    clientName: text('client_name').notNull(),
+    email: text('email').notNull(),
+    status: recipientStatus('status').notNull().default('en_attente'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (table) => [index().on(table.mailingId), index().on(table.clientOrganisationId)],
 );

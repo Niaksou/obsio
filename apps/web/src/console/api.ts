@@ -1,5 +1,9 @@
 import {
   clientAccountSchema,
+  mailingAudienceSchema,
+  mailingDetailSchema,
+  mailingSchema,
+  type MailingInput,
   consoleAuditEntrySchema,
   consoleClientDetailSchema,
   consoleClientSchema,
@@ -75,6 +79,15 @@ export const consoleApi = {
     request(clientAccountSchema, 'POST', `/api/console/clients/${id}/contrats`, body),
   saveContract: (id: string, contractId: string, body: ClientContractInput) =>
     request(clientAccountSchema, 'PUT', `/api/console/clients/${id}/contrats/${contractId}`, body),
+  mailings: () => request(z.array(mailingSchema), 'GET', '/api/console/emails'),
+  mailing: (id: string) => request(mailingDetailSchema, 'GET', `/api/console/emails/${id}`),
+  mailingAudience: (organisationIds: string[] | null) =>
+    request(mailingAudienceSchema, 'POST', '/api/console/emails/destinataires', {
+      organisationIds,
+    }),
+  trialMailing: (body: MailingInput) =>
+    request(z.null(), 'POST', '/api/console/emails/essai', body),
+  sendMailing: (body: MailingInput) => request(mailingSchema, 'POST', '/api/console/emails', body),
   addNote: (id: string, body: string) =>
     request(clientAccountSchema, 'POST', `/api/console/clients/${id}/notes`, { body }),
   updateSupportTicket: (organisationId: string, id: string, body: ConsoleSupportUpdate) =>
@@ -93,6 +106,8 @@ export const consoleKeys = {
   usage: (days: number) => ['console', 'usage', String(days)] as const,
   client: (id: string) => ['console', 'client', id] as const,
   account: (id: string) => ['console', 'compte', id] as const,
+  mailings: ['console', 'emails'] as const,
+  mailing: (id: string) => ['console', 'emails', id] as const,
   support: ['console', 'support'] as const,
   supportSearch: (q: string) => ['console', 'support', 'liste', q] as const,
   staff: ['console', 'staff'] as const,
@@ -112,6 +127,8 @@ function useConsoleQuery<T>(
   queryKey: readonly string[],
   queryFn: () => Promise<T>,
   enabled = true,
+  /** Relecture tant qu'un travail continue côté serveur (envoi en cours). */
+  refetchInterval?: (data: T | undefined) => number | false,
 ) {
   const queryClient = useQueryClient();
   return useQuery({
@@ -129,6 +146,7 @@ function useConsoleQuery<T>(
     },
     retry: (count, error) => !isLocked(error) && count < 2,
     enabled,
+    refetchInterval: refetchInterval ? (query) => refetchInterval(query.state.data) : undefined,
   });
 }
 
@@ -140,6 +158,15 @@ export const useClientDetail = (id: string) =>
   useConsoleQuery(consoleKeys.client(id), () => consoleApi.client(id));
 export const useClientAccount = (id: string) =>
   useConsoleQuery(consoleKeys.account(id), () => consoleApi.account(id));
+export const useMailings = () => useConsoleQuery(consoleKeys.mailings, consoleApi.mailings);
+/** Un e-mail et ses destinataires, relu toutes les 2 secondes pendant l'envoi. */
+export const useMailing = (id: string) =>
+  useConsoleQuery(
+    consoleKeys.mailing(id),
+    () => consoleApi.mailing(id),
+    true,
+    (data) => (data?.recipients.some((r) => r.status === 'en_attente') ? 2000 : false),
+  );
 export const useAudit = () => useConsoleQuery(consoleKeys.audit, consoleApi.audit);
 export const useStaff = () => useConsoleQuery(consoleKeys.staff, consoleApi.staff);
 export const useSupport = (q = '', enabled = true) =>
@@ -175,5 +202,5 @@ export const useUpdateSupportTicket = (organisationId: string, id: string) =>
   );
 
 /** Écriture dans le registre commercial d'un client (interlocuteurs, contrats, notes). */
-export const useAccountMutation = <V>(fn: (variables: V) => Promise<unknown>) =>
+export const useAccountMutation = <V, R>(fn: (variables: V) => Promise<R>) =>
   useConsoleMutation(fn);

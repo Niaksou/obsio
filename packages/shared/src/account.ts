@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { clientMailingSchema } from './announcements.js';
 import { licencePlanSchema } from './licence.js';
 
 // Registre commercial de l'éditeur (console Obsio) : interlocuteurs, contrats et notes internes
@@ -136,6 +137,8 @@ export const clientAccountSchema = z.object({
   contracts: z.array(clientContractSchema),
   /** La plus récente d'abord. */
   notes: z.array(clientNoteSchema),
+  /** E-mails de l'éditeur reçus par ses admins, le plus récent d'abord. */
+  mailings: z.array(clientMailingSchema),
 });
 export type ClientAccount = z.infer<typeof clientAccountSchema>;
 

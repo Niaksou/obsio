@@ -330,3 +330,18 @@ export function supportAssignedEmail(
     ),
   };
 }
+
+/**
+ * Annonce de l'éditeur aux admins d'un client (information, maintenance, préavis de nouveau
+ * sous-traitant) : le texte rédigé dans la console, tel quel.
+ */
+export function announcementEmail(
+  to: string,
+  data: { subject: string; body: string; url: string },
+): Email {
+  return {
+    to,
+    subject: data.subject,
+    ...layout(['Bonjour,', data.body, "L'équipe Obsio"], { label: 'Ouvrir Obsio', url: data.url }),
+  };
+}
