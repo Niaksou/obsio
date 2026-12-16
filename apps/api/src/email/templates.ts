@@ -17,7 +17,9 @@ const HAIRLINE = '#e3e6e5';
 function layout(paragraphs: string[], action: { label: string; url: string }) {
   const text = [...paragraphs, `${action.label} : ${action.url}`].join('\n\n');
   const url = escapeHtml(action.url);
-  const body = paragraphs.map((p) => `<p style="margin:0 0 16px;">${escapeHtml(p)}</p>`).join('\n');
+  const body = paragraphs
+    .map((p) => `<p style="margin:0 0 16px;white-space:pre-line;">${escapeHtml(p)}</p>`)
+    .join('\n');
   const html = `<!doctype html>
 <html lang="fr">
 <head>
@@ -254,5 +256,39 @@ export function inspectionReminderEmail(
     to,
     subject: content.subject,
     ...layout(['Bonjour,', ...content.lines], { label: 'Voir les échéances', url: data.url }),
+  };
+}
+
+/** Nouvelle demande de support, à l'équipe Obsio : le contenu reste dans la console. */
+export function supportTicketEmail(
+  to: string,
+  data: { organisationName: string; authorName: string; kindLabel: string; url: string },
+): Email {
+  return {
+    to,
+    subject: `Support : nouvelle demande de ${data.organisationName}`,
+    ...layout(
+      [
+        'Bonjour,',
+        `${data.authorName} (${data.organisationName}) a envoyé une demande au support : ${data.kindLabel.toLowerCase()}.`,
+        'Lisez-la et répondez depuis la console Obsio.',
+      ],
+      { label: 'Ouvrir la demande', url: data.url },
+    ),
+  };
+}
+
+/** Réponse du support à l'auteur d'une demande. */
+export function supportReplyEmail(
+  to: string,
+  data: { subject: string; reply: string; url: string },
+): Email {
+  return {
+    to,
+    subject: `Réponse du support : ${data.subject}`,
+    ...layout(
+      ['Bonjour,', `L'équipe Obsio a répondu à votre demande « ${data.subject} » :`, data.reply],
+      { label: 'Voir mes demandes', url: data.url },
+    ),
   };
 }

@@ -25,6 +25,7 @@ import { healthRoutes } from './routes/health.js';
 import type { FileScanner } from './antivirus.js';
 import { importRoutes } from './routes/imports.js';
 import { createQuotas } from './quotas.js';
+import { supportRoutes } from './support/routes.js';
 import { consoleRoutes } from './console/routes.js';
 import { usageRoutes } from './routes/usage.js';
 import { interventionRoutes } from './routes/intervention.js';
@@ -127,6 +128,7 @@ export async function buildApp({
   await app.register(inspectionRoutes, { db, guards });
   await app.register(usageRoutes, { db, guards });
   await app.register(consoleRoutes, { db, guards, config, emailSender });
+  await app.register(supportRoutes, { db, guards, config, emailSender, quotas });
 
   // Exposés pour les modules de routes ajoutés par la suite (et pour les tests).
   app.decorate('guards', guards);

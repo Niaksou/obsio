@@ -26,6 +26,13 @@ export const QUOTAS = {
     windowSeconds: 3600,
     label: '30 dossiers de preuves par heure',
   },
+  // Demandes au support : de quoi tout signaler, pas de quoi remplir la boîte de l'équipe.
+  support: {
+    name: 'support',
+    max: 20,
+    windowSeconds: 3600,
+    label: '20 demandes au support par heure',
+  },
 } satisfies Record<string, Quota>;
 
 /** Réponse 429 avec ce message, par le gestionnaire d'erreurs (`errors.ts`). */
