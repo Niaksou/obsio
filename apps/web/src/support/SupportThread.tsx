@@ -17,6 +17,18 @@ const iconProps = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 export const formatTime = (iso: string) => timeFormat.format(new Date(iso));
 
+const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+const yearDayFormat = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+/** Jour seul, pour une liste : « 16 déc. », avec l'année si ce n'est pas l'année en cours. */
+export const formatDay = (iso: string) => {
+  const date = new Date(iso);
+  return (date.getFullYear() === new Date().getFullYear() ? dayFormat : yearDayFormat).format(date);
+};
+
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export const formatSize = (bytes: number) =>
   bytes < 1024 * 1024
@@ -207,6 +219,7 @@ export function SupportReplyBox({
   error,
   onSend,
   children,
+  note,
   submitLabel = 'Envoyer',
 }: {
   label: string;
@@ -216,6 +229,8 @@ export function SupportReplyBox({
   error: Error | null;
   onSend: (body: string, attachments: SupportAttachmentInput[], form: FormData) => Promise<unknown>;
   children?: ReactNode;
+  /** Ce que reçoit l'autre partie, sous le bouton. */
+  note?: string;
   submitLabel?: string;
 }) {
   const [body, setBody] = useState('');
@@ -267,13 +282,14 @@ export function SupportReplyBox({
         />
       </label>
       <AttachmentPicker files={files} onChange={setFiles} hint={attachmentHint} />
-      {children}
       <MutationError error={uploadError ?? error} />
-      <div className="panel-actions">
+      <div className="support-send">
         <button type="submit" disabled={busy || !body.trim()}>
           {uploading ? 'Envoi des fichiers…' : pending ? 'Envoi…' : submitLabel}
         </button>
+        {children}
       </div>
+      {note && <p className="hint support-note">{note}</p>}
     </form>
   );
 }

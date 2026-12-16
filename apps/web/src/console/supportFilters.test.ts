@@ -2,6 +2,7 @@ import type { ConsoleSupportTicket } from '@obsio/shared';
 import { describe, expect, it } from 'vitest';
 import {
   applyFilters,
+  deadlineLabel,
   isLate,
   readFilters,
   sortTickets,
@@ -87,6 +88,16 @@ describe('filtres du support', () => {
 describe('délais de réponse', () => {
   // Mardi 15 décembre 2026, 10 h à Paris : due le jeudi 17 au soir.
   const waiting = ticket('w', { awaitingSince: '2026-12-15T09:00:00Z' });
+
+  it('dit l’échéance en quelques mots', () => {
+    const at = (iso: string) => deadlineLabel(waiting, Date.parse(iso));
+    expect(at('2026-12-15T10:00:00Z')).toEqual({ late: false, text: 'Avant jeudi soir' });
+    expect(at('2026-12-17T08:00:00Z')).toEqual({ late: false, text: 'Avant ce soir' });
+    expect(at('2026-12-18T08:00:00Z')).toEqual({ late: true, text: 'En retard depuis ce matin' });
+    expect(at('2026-12-21T08:00:00Z')).toEqual({ late: true, text: 'En retard depuis vendredi' });
+    expect(at('2027-01-04T08:00:00Z')).toEqual({ late: true, text: 'En retard depuis le 18 déc.' });
+    expect(deadlineLabel({ ...waiting, status: 'resolue' })).toBeNull();
+  });
 
   it('en retard après la fin du 2e jour ouvré', () => {
     expect(isLate(waiting, Date.parse('2026-12-17T22:00:00Z'))).toBe(false);

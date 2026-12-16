@@ -30,8 +30,7 @@ import { formatTime, SupportReplyBox, SupportThread } from '../support/SupportTh
 import {
   applyFilters,
   awaitsTeam,
-  dueAt,
-  isLate,
+  deadlineLabel,
   supportStats,
   PERIODS,
   readFilters,
@@ -47,11 +46,6 @@ const iconProps = { size: 18, strokeWidth: 1.5, 'aria-hidden': true } as const;
 /** Demandes qui attendent une réponse de l'équipe, pour le compteur de la barre. */
 export const openTickets = (tickets: ConsoleSupportTicket[]) => tickets.filter(awaitsTeam).length;
 
-const dayFormat = new Intl.DateTimeFormat('fr-FR', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-});
 const percent = new Intl.NumberFormat('fr-FR', { style: 'percent' });
 
 /** Durée lisible : en heures sous deux jours, sinon en jours. */
@@ -63,13 +57,11 @@ function formatHours(hours: number | null) {
 }
 
 /** Où en est la réponse attendue : échéance, ou retard. */
-function Deadline({ ticket }: { ticket: ConsoleSupportTicket }) {
-  const due = dueAt(ticket);
-  if (!due) return null;
-  return isLate(ticket) ? (
-    <span className="support-late">En retard, due le {dayFormat.format(due)}</span>
-  ) : (
-    <span className="support-waiting">Réponse avant {dayFormat.format(due)} soir</span>
+export function Deadline({ ticket }: { ticket: ConsoleSupportTicket }) {
+  const label = deadlineLabel(ticket);
+  if (!label) return null;
+  return (
+    <span className={label.late ? 'support-deadline late' : 'support-deadline'}>{label.text}</span>
   );
 }
 
@@ -174,8 +166,8 @@ export function SupportPage() {
         <div className="console-title">
           <h1>Support</h1>
           <p className="hint">
-            Demandes envoyées par les clients depuis « Aide et support ». L’auteur reçoit votre
-            réponse par e-mail.
+            Demandes envoyées par les clients depuis « Aide et support ». L’auteur est prévenu de
+            votre réponse par e-mail, et sur son téléphone s’il a activé les notifications.
           </p>
         </div>
         <div className="segmented segmented-small" role="group" aria-label="Demandes">
@@ -200,139 +192,117 @@ export function SupportPage() {
           <Search {...iconProps} />
           <input
             type="search"
-            placeholder="Rechercher dans les sujets et les messages"
+            placeholder="Rechercher"
+            title="Sujets et texte des messages"
             value={typed}
             maxLength={200}
             onChange={(event) => setTyped(event.target.value)}
           />
         </label>
-        <div className="support-presets" role="group" aria-label="Raccourcis">
+        <button
+          type="button"
+          className="secondary support-mine"
+          aria-pressed={filters.assignee === 'moi'}
+          onClick={() => update({ assignee: filters.assignee === 'moi' ? null : 'moi' })}
+        >
+          À moi
+        </button>
+        <select
+          aria-label="Client"
+          value={filters.client ?? ''}
+          onChange={(event) => update({ client: event.target.value || null })}
+        >
+          <option value="">Tous les clients</option>
+          {clients.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Type"
+          value={filters.kind ?? ''}
+          onChange={(event) =>
+            update({ kind: supportKindSchema.safeParse(event.target.value).data ?? null })
+          }
+        >
+          <option value="">Tous les types</option>
+          {SUPPORT_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {SUPPORT_KIND_LABELS[kind]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Priorité"
+          value={filters.priority ?? ''}
+          onChange={(event) =>
+            update({
+              priority: supportPrioritySchema.safeParse(event.target.value).data ?? null,
+            })
+          }
+        >
+          <option value="">Toutes priorités</option>
+          {SUPPORT_PRIORITIES.map((priority) => (
+            <option key={priority} value={priority}>
+              {SUPPORT_PRIORITY_LABELS[priority]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Suivie par"
+          value={filters.assignee ?? ''}
+          onChange={(event) => update({ assignee: event.target.value || null })}
+        >
+          <option value="">Suivies par tous</option>
+          <option value="moi">Moi</option>
+          <option value="personne">Personne</option>
+          {team
+            ?.filter((member) => member.id !== me)
+            .map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.name}
+              </option>
+            ))}
+        </select>
+        <select
+          aria-label="Période"
+          value={filters.days ?? ''}
+          onChange={(event) => update({ days: Number(event.target.value) || null })}
+        >
+          <option value="">Depuis le début</option>
+          {PERIODS.map((days) => (
+            <option key={days} value={days}>
+              Reçues ces {days} jours
+            </option>
+          ))}
+        </select>
+        {filtered && (
           <button
             type="button"
             className="quiet"
-            aria-pressed={filters.assignee === 'moi'}
-            onClick={() => update({ assignee: filters.assignee === 'moi' ? null : 'moi' })}
+            onClick={() => {
+              setTyped('');
+              setParams(
+                writeFilters({ ...readFilters(new URLSearchParams()), view: filters.view }),
+                {
+                  replace: true,
+                },
+              );
+            }}
           >
-            À moi
+            Effacer
           </button>
-          <button
-            type="button"
-            className="quiet"
-            aria-pressed={filters.assignee === 'personne'}
-            onClick={() =>
-              update({ assignee: filters.assignee === 'personne' ? null : 'personne' })
-            }
-          >
-            Non assignées
-          </button>
-          <button
-            type="button"
-            className="quiet"
-            aria-pressed={filters.priority === 'urgente'}
-            onClick={() => update({ priority: filters.priority === 'urgente' ? null : 'urgente' })}
-          >
-            Urgentes
-          </button>
-        </div>
-        <div className="support-selects">
-          <select
-            aria-label="Client"
-            value={filters.client ?? ''}
-            onChange={(event) => update({ client: event.target.value || null })}
-          >
-            <option value="">Tous les clients</option>
-            {clients.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Type"
-            value={filters.kind ?? ''}
-            onChange={(event) =>
-              update({ kind: supportKindSchema.safeParse(event.target.value).data ?? null })
-            }
-          >
-            <option value="">Tous les types</option>
-            {SUPPORT_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {SUPPORT_KIND_LABELS[kind]}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Priorité"
-            value={filters.priority ?? ''}
-            onChange={(event) =>
-              update({
-                priority: supportPrioritySchema.safeParse(event.target.value).data ?? null,
-              })
-            }
-          >
-            <option value="">Toutes priorités</option>
-            {SUPPORT_PRIORITIES.map((priority) => (
-              <option key={priority} value={priority}>
-                {SUPPORT_PRIORITY_LABELS[priority]}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Suivie par"
-            value={filters.assignee ?? ''}
-            onChange={(event) => update({ assignee: event.target.value || null })}
-          >
-            <option value="">Suivies par tous</option>
-            <option value="moi">Moi</option>
-            <option value="personne">Personne</option>
-            {team
-              ?.filter((member) => member.id !== me)
-              .map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                </option>
-              ))}
-          </select>
-          <select
-            aria-label="Période"
-            value={filters.days ?? ''}
-            onChange={(event) => update({ days: Number(event.target.value) || null })}
-          >
-            <option value="">Depuis le début</option>
-            {PERIODS.map((days) => (
-              <option key={days} value={days}>
-                Reçues ces {days} jours
-              </option>
-            ))}
-          </select>
-          {filtered && (
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => {
-                setTyped('');
-                setParams(
-                  writeFilters({ ...readFilters(new URLSearchParams()), view: filters.view }),
-                  {
-                    replace: true,
-                  },
-                );
-              }}
-            >
-              Effacer les filtres
-            </button>
-          )}
-        </div>
+        )}
+        {tickets && (
+          <span className="support-count" aria-live="polite">
+            {isFetching ? 'Recherche…' : `${shown.length} demande${shown.length > 1 ? 's' : ''}`}
+          </span>
+        )}
       </div>
 
       {isPending && <Loading inline />}
       {error && <p className="error">{error.message}</p>}
-      {tickets && (
-        <p className="hint" aria-live="polite">
-          {shown.length} demande{shown.length > 1 ? 's' : ''}
-          {isFetching && ' · recherche…'}
-        </p>
-      )}
       {tickets && shown.length === 0 && (
         <p className="empty">
           {filtered ? 'Aucune demande ne correspond' : 'Aucune demande dans cette vue'}
@@ -424,6 +394,7 @@ export function SupportTicketPage() {
             pending={reply.isPending}
             error={reply.error}
             submitLabel="Envoyer au client"
+            note="Le client reçoit votre réponse par e-mail, avec son texte, et une notification sans le texte sur son téléphone s’il les a activées."
             uploader={(input) => consoleApi.supportUpload(organisationId, input)}
             onSend={(body, attachments, form) =>
               reply.mutateAsync({
@@ -434,7 +405,7 @@ export function SupportTicketPage() {
             }
           >
             <label className="support-after">
-              Après l’envoi, la demande est
+              Puis la demande est
               <select name="status" defaultValue="en_cours">
                 {SUPPORT_STATUSES.filter((status) => status !== 'nouvelle').map((status) => (
                   <option key={status} value={status}>
@@ -444,7 +415,6 @@ export function SupportTicketPage() {
               </select>
             </label>
           </SupportReplyBox>
-          <p className="hint">Le client reçoit votre réponse par e-mail, avec son texte.</p>
         </div>
         <TicketPanel ticket={ticket} />
       </div>
@@ -459,21 +429,23 @@ function TicketPanel({ ticket }: { ticket: ConsoleSupportTicket }) {
     <aside className="console-panel">
       <div className="console-panel-head">
         <h2>Demande</h2>
-        <StatusBadge status={ticket.status} />
+        <Deadline ticket={ticket} />
       </div>
-      <Deadline ticket={ticket} />
-      <div className="segmented segmented-small" role="group" aria-label="État">
-        {SUPPORT_STATUSES.map((status) => (
-          <button
-            key={status}
-            type="button"
-            aria-pressed={ticket.status === status}
-            disabled={update.isPending}
-            onClick={() => update.mutate({ status })}
-          >
-            {SUPPORT_STATUS_LABELS[status]}
-          </button>
-        ))}
+      <div className="support-field">
+        <span>État</span>
+        <div className="segmented segmented-small" role="group" aria-label="État">
+          {SUPPORT_STATUSES.map((status) => (
+            <button
+              key={status}
+              type="button"
+              aria-pressed={ticket.status === status}
+              disabled={update.isPending}
+              onClick={() => update.mutate({ status })}
+            >
+              {SUPPORT_STATUS_LABELS[status]}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="support-field">
         <span>Priorité</span>
@@ -493,7 +465,7 @@ function TicketPanel({ ticket }: { ticket: ConsoleSupportTicket }) {
       </div>
       <AssigneeField ticket={ticket} onChange={(assigneeId) => update.mutate({ assigneeId })} />
       <MutationError error={update.error} />
-      <dl className="details">
+      <dl className="details support-context">
         <dt>Client</dt>
         <dd>
           <Link to={`/console/clients/${ticket.organisationId}`}>{ticket.organisationName}</Link>
@@ -526,10 +498,11 @@ function AssigneeField({
   const { data: team } = useStaff();
   const me = useMe().data?.user.id;
   return (
-    <div className="support-assignee">
-      <label>
-        Suivie par
+    <div className="support-field">
+      <span id="support-assignee">Suivie par</span>
+      <div className="support-assignee">
         <select
+          aria-labelledby="support-assignee"
           value={ticket.assignee?.id ?? ''}
           disabled={!team}
           onChange={(event) => onChange(event.target.value || null)}
@@ -541,12 +514,12 @@ function AssigneeField({
             </option>
           ))}
         </select>
-      </label>
-      {me && ticket.assignee?.id !== me && (
-        <button type="button" className="quiet" onClick={() => onChange(me)}>
-          Me la confier
-        </button>
-      )}
+        {me && ticket.assignee?.id !== me && (
+          <button type="button" className="quiet" onClick={() => onChange(me)}>
+            Me la confier
+          </button>
+        )}
+      </div>
     </div>
   );
 }

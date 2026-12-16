@@ -17,6 +17,7 @@ import { keys, useRole } from '../queries.js';
 import {
   AttachmentPicker,
   CLIENT_ATTACHMENT_HINT,
+  formatDay,
   formatTime,
   SupportReplyBox,
   SupportThread,
@@ -68,15 +69,15 @@ export function SupportPage() {
           {tickets.data.map((ticket) => (
             <li key={ticket.id}>
               <Link to={`/support/${ticket.id}`} className="row-link support-row">
-                <span className="row-title">
-                  {ticket.unread && <span className="support-unread">Nouvelle réponse</span>}
-                  {ticket.subject}
-                </span>
+                <span className="row-title">{ticket.subject}</span>
                 <span className="row-meta">
-                  {SUPPORT_KIND_LABELS[ticket.kind]} · {formatTime(ticket.lastMessageAt)}
+                  {SUPPORT_KIND_LABELS[ticket.kind]} · {formatDay(ticket.lastMessageAt)}
                   {!ticket.mine && ` · ${ticket.authorName}`}
                 </span>
-                <StatusBadge status={ticket.status} />
+                <span className="support-row-end">
+                  {ticket.unread && <span className="support-unread">Nouvelle réponse</span>}
+                  <StatusBadge status={ticket.status} />
+                </span>
               </Link>
             </li>
           ))}

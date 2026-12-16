@@ -1,13 +1,11 @@
 import { Link } from 'react-router';
 import type { ConsoleSupportTicket } from '@obsio/shared';
 import { useClients, useSupport } from './api.js';
-import { dueAt, isLate } from './supportFilters.js';
+import { deadlineLabel, isLate } from './supportFilters.js';
 import { WATCH_GROUPS, WATCH_RULES, watchItems, type WatchGroup } from './watch.js';
 import { Loading } from '../components/Loading.js';
 
 /** Clients qui demandent une action de l'équipe, groupés par raison. */
-const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
-
 /** Demandes de support sans réponse au-delà de l'engagement de deux jours ouvrés. */
 function LateSupport({ tickets }: { tickets: ConsoleSupportTicket[] }) {
   return (
@@ -27,8 +25,8 @@ function LateSupport({ tickets }: { tickets: ConsoleSupportTicket[] }) {
               <Link to={`/console/support/${ticket.organisationId}/${ticket.id}`}>
                 {ticket.subject}
               </Link>
-              <span className="watch-reason">
-                {ticket.organisationName}, due le {dayFormat.format(dueAt(ticket)!)}
+              <span className="watch-reason support-deadline late">
+                {ticket.organisationName} · {deadlineLabel(ticket)?.text.toLowerCase()}
               </span>
             </li>
           ))}

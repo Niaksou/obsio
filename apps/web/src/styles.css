@@ -4788,13 +4788,16 @@ li.open .item-number {
   margin: 0;
 }
 
-.support-row .badge {
+.support-row-end {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 
 .support-unread {
-  margin-right: 8px;
-  padding: 0 6px;
+  padding: 0 8px;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--surface);
@@ -4851,7 +4854,7 @@ li.open .item-number {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 0.875rem;
 }
 
@@ -4872,6 +4875,18 @@ li.open .item-number {
 .support-reply-box {
   display: grid;
   gap: 12px;
+}
+
+/* Envoi : le bouton, puis ce qui suit l'envoi sur la même ligne ; la note juste dessous. */
+.support-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.support-reply-box .support-note {
+  margin: -4px 0 0;
 }
 
 .support-status-nouvelle {
@@ -4896,7 +4911,7 @@ li.open .item-number {
 .support-attachments {
   display: grid;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .support-images {
@@ -4933,7 +4948,7 @@ li.open .item-number {
   gap: 8px;
   justify-self: start;
   max-width: 100%;
-  padding: 6px 10px;
+  padding: 8px 12px;
   color: var(--ink);
   text-decoration: none;
   background: var(--surface);
@@ -4972,7 +4987,7 @@ li.open .item-number {
 .support-picker-row button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .support-picked {

@@ -20,6 +20,41 @@ export function dueAt(ticket: ConsoleSupportTicket): Date | null {
   return supportDueAt(ticket.awaitingSince);
 }
 
+const DAY = 86_400_000;
+const parisDate = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', timeZone: 'Europe/Paris' });
+const shortDay = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Europe/Paris',
+});
+
+/** Jour lisible : « ce soir », « vendredi » dans la semaine, sinon « le 18 déc. ». */
+function dayLabel(date: Date, now: number) {
+  const days = Math.round(
+    (Date.parse(parisDate(date)) - Date.parse(parisDate(new Date(now)))) / DAY,
+  );
+  if (days === 0) return null;
+  return Math.abs(days) < 7 ? weekday.format(date) : `le ${shortDay.format(date)}`;
+}
+
+/**
+ * Échéance en quelques mots, même forme partout : « Avant vendredi soir », « Avant ce soir »,
+ * « En retard depuis mardi ». Null si rien n'attend l'équipe.
+ */
+export function deadlineLabel(ticket: ConsoleSupportTicket, now = Date.now()) {
+  const due = dueAt(ticket);
+  if (!due) return null;
+  if (due.getTime() >= now) {
+    const day = dayLabel(due, now);
+    return { late: false, text: day ? `Avant ${day} soir` : 'Avant ce soir' };
+  }
+  // En retard depuis le lendemain de l'échéance.
+  const since = new Date(due.getTime() + 1);
+  const day = dayLabel(since, now);
+  return { late: true, text: day ? `En retard depuis ${day}` : 'En retard depuis ce matin' };
+}
+
 /** Réponse attendue au-delà de l'engagement de deux jours ouvrés. */
 export const isLate = (ticket: ConsoleSupportTicket, now = Date.now()) => {
   const due = dueAt(ticket);
