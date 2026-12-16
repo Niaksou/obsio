@@ -1,4 +1,5 @@
 import {
+  clientAccountSchema,
   consoleAuditEntrySchema,
   consoleClientDetailSchema,
   consoleClientSchema,
@@ -8,6 +9,8 @@ import {
   consoleSupportTicketSchema,
   consoleUsageSchema,
   presignedPostSchema,
+  type ClientContactInput,
+  type ClientContractInput,
   type ConsoleClientCreate,
   type ConsoleSupportReply,
   type ConsoleSupportUpdate,
@@ -50,6 +53,30 @@ export const consoleApi = {
       `/api/console/support/${organisationId}/${id}/messages`,
       body,
     ),
+  account: (id: string) => request(clientAccountSchema, 'GET', `/api/console/clients/${id}/compte`),
+  addContact: (id: string, body: ClientContactInput) =>
+    request(clientAccountSchema, 'POST', `/api/console/clients/${id}/interlocuteurs`, body),
+  saveContact: (id: string, contactId: string, body: ClientContactInput) =>
+    request(
+      clientAccountSchema,
+      'PUT',
+      `/api/console/clients/${id}/interlocuteurs/${contactId}`,
+      body,
+    ),
+  removeContact: (id: string, contactId: string) =>
+    request(
+      clientAccountSchema,
+      'DELETE',
+      `/api/console/clients/${id}/interlocuteurs/${contactId}`,
+    ),
+  orderFormUpload: (id: string, size: number) =>
+    request(presignedPostSchema, 'POST', `/api/console/clients/${id}/contrats/envois`, { size }),
+  addContract: (id: string, body: ClientContractInput) =>
+    request(clientAccountSchema, 'POST', `/api/console/clients/${id}/contrats`, body),
+  saveContract: (id: string, contractId: string, body: ClientContractInput) =>
+    request(clientAccountSchema, 'PUT', `/api/console/clients/${id}/contrats/${contractId}`, body),
+  addNote: (id: string, body: string) =>
+    request(clientAccountSchema, 'POST', `/api/console/clients/${id}/notes`, { body }),
   updateSupportTicket: (organisationId: string, id: string, body: ConsoleSupportUpdate) =>
     request(
       consoleSupportTicketDetailSchema,
@@ -65,6 +92,7 @@ export const consoleKeys = {
   audit: ['console', 'audit'] as const,
   usage: (days: number) => ['console', 'usage', String(days)] as const,
   client: (id: string) => ['console', 'client', id] as const,
+  account: (id: string) => ['console', 'compte', id] as const,
   support: ['console', 'support'] as const,
   supportSearch: (q: string) => ['console', 'support', 'liste', q] as const,
   staff: ['console', 'staff'] as const,
@@ -110,6 +138,8 @@ export const useUsage = (days: number) =>
   useConsoleQuery(consoleKeys.usage(days), () => consoleApi.usage(days));
 export const useClientDetail = (id: string) =>
   useConsoleQuery(consoleKeys.client(id), () => consoleApi.client(id));
+export const useClientAccount = (id: string) =>
+  useConsoleQuery(consoleKeys.account(id), () => consoleApi.account(id));
 export const useAudit = () => useConsoleQuery(consoleKeys.audit, consoleApi.audit);
 export const useStaff = () => useConsoleQuery(consoleKeys.staff, consoleApi.staff);
 export const useSupport = (q = '', enabled = true) =>
@@ -143,3 +173,7 @@ export const useUpdateSupportTicket = (organisationId: string, id: string) =>
   useConsoleMutation((body: ConsoleSupportUpdate) =>
     consoleApi.updateSupportTicket(organisationId, id, body),
   );
+
+/** Écriture dans le registre commercial d'un client (interlocuteurs, contrats, notes). */
+export const useAccountMutation = <V>(fn: (variables: V) => Promise<unknown>) =>
+  useConsoleMutation(fn);

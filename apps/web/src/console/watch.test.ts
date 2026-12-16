@@ -24,6 +24,7 @@ function client(
     failedAnalysesThisMonth: 0,
     ocrPagesThisMonth: 10,
     lastLoginAt: '2026-11-12T08:00:00Z',
+    contract: null,
     ...changes,
   } satisfies ConsoleClient;
 }
@@ -58,5 +59,24 @@ describe('à surveiller', () => {
     ]);
     expect(byGroup('plafond')).toEqual([['Plein', '4 / 5 sites']]);
     expect(byGroup('echecs')).toEqual([['Raté', '2 analyses en échec sur 2']]);
+  });
+
+  it('signale un contrat sans reconduction tacite qui finit sous 60 jours', () => {
+    const contract = (endsOn: string, tacitRenewal = false) => ({ endsOn, tacitRenewal });
+    const reasons = watchItems(
+      [
+        client('Loin', { contract: contract('2027-03-01') }),
+        client('Proche', { contract: contract('2026-12-13') }),
+        client('Fini', { contract: contract('2026-11-03') }),
+        client('Tacite', { contract: contract('2026-11-20', true) }),
+      ],
+      now,
+    )
+      .filter((item) => item.group === 'contrat')
+      .map((item) => `${item.client.name} : ${item.reason}`);
+    expect(reasons).toEqual([
+      'Fini : Contrat fini depuis 10 jours, sans nouveau contrat',
+      'Proche : Contrat fini dans 30 jours',
+    ]);
   });
 });

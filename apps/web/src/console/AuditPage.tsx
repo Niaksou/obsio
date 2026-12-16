@@ -22,6 +22,12 @@ const ACTIONS: Record<string, string> = {
   'licence.reactivee': 'Licence réactivée',
   'support.repondu': 'Réponse au support',
   'support.modifiee': 'Demande de support mise à jour',
+  'client.interlocuteur.ajoute': 'Interlocuteur ajouté',
+  'client.interlocuteur.modifie': 'Interlocuteur modifié',
+  'client.interlocuteur.supprime': 'Interlocuteur supprimé',
+  'client.contrat.ajoute': 'Contrat ajouté',
+  'client.contrat.modifie': 'Contrat modifié',
+  'client.note.ajoutee': 'Note interne ajoutée',
 };
 
 const FIELDS: Record<string, string> = {
@@ -46,6 +52,7 @@ function value(field: string, raw: unknown) {
 function Details({ entry }: { entry: ConsoleAuditEntry }) {
   if (entry.action === 'client.cree') return null;
   if (entry.action.startsWith('support.')) return <SupportDetails entry={entry} />;
+  if (entry.action.startsWith('client.')) return <AccountDetails entry={entry} />;
   const changes = Object.entries(entry.details) as [string, { avant: unknown; apres: unknown }][];
   return (
     <ul className="audit-changes">
@@ -70,6 +77,35 @@ const priorityLabel = (raw: unknown) => {
 };
 
 type Change = { avant: unknown; apres: unknown };
+
+const endLabel = (raw: unknown) => (raw ? dayFormat.format(new Date(String(raw))) : 'sans fin');
+
+/** Registre commercial : seulement ce qui change sur un contrat, jamais de donnée personnelle. */
+function AccountDetails({ entry }: { entry: ConsoleAuditEntry }) {
+  const { formule, fin, bonDeCommande } = entry.details as {
+    formule?: unknown;
+    fin?: unknown;
+    bonDeCommande?: boolean;
+  };
+  const items: string[] = [];
+  if (entry.action === 'client.contrat.ajoute') {
+    items.push(`Formule ${value('plan', formule)}, fin : ${endLabel(fin)}`);
+  } else if (entry.action === 'client.contrat.modifie' && fin && typeof fin === 'object') {
+    const change = fin as Change;
+    if (change.avant !== change.apres) {
+      items.push(`Fin ${endLabel(change.avant)} → ${endLabel(change.apres)}`);
+    }
+  }
+  if (bonDeCommande) items.push('Bon de commande joint');
+  if (items.length === 0) return null;
+  return (
+    <ul className="audit-changes">
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
+}
 
 /** Demande de support : changement d'état et réponse, sans leur texte. */
 function SupportDetails({ entry }: { entry: ConsoleAuditEntry }) {

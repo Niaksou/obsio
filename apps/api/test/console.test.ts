@@ -143,6 +143,7 @@ describe('Clients dans la console', () => {
         'failedAnalysesThisMonth',
         'ocrPagesThisMonth',
         'lastLoginAt',
+        'contract',
       ].sort(),
     );
     const [entry] = (await staff.get('/api/console/audit')).json();

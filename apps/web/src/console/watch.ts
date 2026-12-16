@@ -4,6 +4,7 @@ import type { ConsoleClient } from '@obsio/shared';
 
 export const WATCH_GROUPS = {
   licence: 'Licences à renouveler',
+  contrat: 'Contrats à renouveler',
   silence: 'Clients sans connexion',
   plafond: 'Proches d’un plafond',
   echecs: 'Analyses en échec',
@@ -12,6 +13,7 @@ export const WATCH_GROUPS = {
 /** Règle de chaque groupe, affichée sous son titre. */
 export const WATCH_RULES: Record<keyof typeof WATCH_GROUPS, string> = {
   licence: 'Échéance sous 30 jours ou lecture seule',
+  contrat: 'Contrat sans reconduction tacite, fini sous 60 jours ou déjà fini',
   silence: '30 jours sans connexion, ou personne connecté 14 jours après l’ouverture',
   plafond: 'Plafond utilisé à 80 % ou plus',
   echecs: 'Depuis le début du mois',
@@ -33,6 +35,18 @@ const SILENT_DAYS = 30;
 const NEW_CLIENT_DAYS = 14;
 /** Plafond signalé à 80 % d'utilisation. */
 const CAP_RATIO = 0.8;
+/** Contrat sans reconduction tacite signalé 60 jours avant sa fin. */
+const CONTRACT_DAYS = 60;
+
+/** Jours entre aujourd'hui (à Paris) et une date du calendrier, négatif si elle est passée. */
+const daysUntil = (day: string, now: number) =>
+  Math.round(
+    (Date.parse(`${day}T00:00:00Z`) -
+      Date.parse(
+        `${new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' })}T00:00:00Z`,
+      )) /
+      DAY,
+  );
 
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
 
@@ -60,6 +74,24 @@ export function watchItems(clients: ConsoleClient[], now = Date.now()): WatchIte
             : `Licence finie dans ${plural(access.daysLeft, 'jour')}`,
         rank: access.daysLeft,
       });
+    }
+
+    const contract = client.contract;
+    if (contract?.endsOn && !contract.tacitRenewal) {
+      const left = daysUntil(contract.endsOn, now);
+      if (left <= CONTRACT_DAYS) {
+        items.push({
+          group: 'contrat',
+          client,
+          reason:
+            left < 0
+              ? `Contrat fini depuis ${plural(-left, 'jour')}, sans nouveau contrat`
+              : left === 0
+                ? 'Contrat fini ce soir'
+                : `Contrat fini dans ${plural(left, 'jour')}`,
+          rank: left,
+        });
+      }
     }
 
     if (access.access === 'complet') {

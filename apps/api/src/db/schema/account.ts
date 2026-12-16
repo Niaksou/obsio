@@ -1,0 +1,89 @@
+import { BILLING_PERIODS, CONTACT_ROLES, LICENCE_PLANS } from '@obsio/shared';
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { user } from './auth.js';
+import { id, timestamps } from './columns.js';
+
+// Registre commercial de l'éditeur, écrit et lu par la console seulement. Comme console_audit,
+// ces tables désignent le client par client_organisation_id, sans clé étrangère et sans RLS :
+// ce ne sont pas des données du client (hors de son export), et elles survivent à la
+// suppression de son organisation pour les durées légales (voir docs/securite.md).
+
+export const contactRole = pgEnum('contact_role', CONTACT_ROLES);
+export const billingPeriod = pgEnum('billing_period', BILLING_PERIODS);
+export const contractPlan = pgEnum('contract_plan', LICENCE_PLANS);
+
+/** Interlocuteurs chez le client : modifiables et supprimables (droit d'effacement). */
+export const clientContact = pgTable(
+  'client_contact',
+  {
+    id: id(),
+    clientOrganisationId: uuid('client_organisation_id').notNull(),
+    name: text('name').notNull(),
+    role: contactRole('role').notNull(),
+    jobTitle: text('job_title'),
+    email: text('email'),
+    phone: text('phone'),
+    ...timestamps,
+  },
+  (table) => [index().on(table.clientOrganisationId)],
+);
+
+/** Contrats signés, gardés après la fin de la relation ; jamais supprimés par l'application. */
+export const clientContract = pgTable(
+  'client_contract',
+  {
+    id: id(),
+    clientOrganisationId: uuid('client_organisation_id').notNull(),
+    /** Nom du client à la signature : lisible après la suppression de son organisation. */
+    clientName: text('client_name').notNull(),
+    signedOn: date('signed_on', { mode: 'string' }).notNull(),
+    startsOn: date('starts_on', { mode: 'string' }).notNull(),
+    endsOn: date('ends_on', { mode: 'string' }),
+    plan: contractPlan('plan').notNull(),
+    priceCents: integer('price_cents'),
+    billingPeriod: billingPeriod('billing_period').notNull(),
+    tacitRenewal: boolean('tacit_renewal').notNull().default(false),
+    note: text('note'),
+    orderFormKey: text('order_form_key').unique(),
+    orderFormName: text('order_form_name'),
+    orderFormSize: bigint('order_form_size', { mode: 'number' }),
+    createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [
+    index().on(table.clientOrganisationId),
+    check(
+      'client_contract_dates',
+      sql`${table.endsOn} is null or ${table.endsOn} >= ${table.startsOn}`,
+    ),
+    check('client_contract_price', sql`${table.priceCents} is null or ${table.priceCents} >= 0`),
+  ],
+);
+
+/** Notes internes, en ajout seul (ni modifiées ni supprimées par l'application). */
+export const clientNote = pgTable(
+  'client_note',
+  {
+    id: id(),
+    clientOrganisationId: uuid('client_organisation_id').notNull(),
+    authorId: uuid('author_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Nom de l'auteur à l'écriture : lisible si son compte disparaît. */
+    authorName: text('author_name').notNull(),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index().on(table.clientOrganisationId, table.createdAt)],
+);

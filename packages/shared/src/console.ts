@@ -39,6 +39,8 @@ export const consoleClientSchema = z.object({
   ocrPagesThisMonth: z.number().int(),
   /** Dernière ouverture de session d'un membre, null si personne ne s'est encore connecté. */
   lastLoginAt: z.iso.datetime().nullable(),
+  /** Contrat le plus récent (registre de l'éditeur), null s'il n'y en a pas encore. */
+  contract: z.object({ endsOn: z.iso.date().nullable(), tacitRenewal: z.boolean() }).nullable(),
 });
 export type ConsoleClient = z.infer<typeof consoleClientSchema>;
 

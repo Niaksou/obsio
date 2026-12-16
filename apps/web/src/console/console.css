@@ -1067,3 +1067,208 @@ button.secondary.support-mine[aria-pressed='true']:hover:not(:disabled) {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* --- Fiche commerciale : contrat, interlocuteurs, notes internes (registre de l'éditeur) */
+
+.account-card {
+  align-content: start;
+}
+
+.account-card .usage-card-head h2 {
+  margin: 0;
+}
+
+.account-figure {
+  margin: 0;
+  font-family: var(--font-plate);
+  font-size: 1.5rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-contract {
+  display: grid;
+  gap: 12px;
+}
+
+.account-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 12px;
+  color: var(--ink);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.account-file:hover {
+  background: var(--surface-tint);
+}
+
+.account-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-file small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.account-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-list > li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.account-list > li:first-child {
+  border-top: 0;
+}
+
+.account-list small {
+  color: var(--muted);
+}
+
+/* Interlocuteur : nom et rôle, puis coordonnées, actions au bout. */
+.account-list > li.account-contact {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.account-contact > div:first-child {
+  display: grid;
+  gap: 2px;
+}
+
+.account-name {
+  font-weight: 500;
+}
+
+.account-reach {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9375rem;
+}
+
+.account-reach a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-reach svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.account-form {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.account-form .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.account-form .checkbox input {
+  width: auto;
+}
+
+.account-form textarea {
+  width: 100%;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.account-history summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.account-history .count {
+  font-variant-numeric: tabular-nums;
+}
+
+.account-history .account-list {
+  margin-top: 8px;
+}
+
+.account-note-form {
+  display: grid;
+  gap: 8px;
+}
+
+.account-note-form textarea {
+  width: 100%;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.account-notes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-notes > li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.account-note-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 0.875rem;
+}
+
+.account-note-head strong {
+  font-weight: 500;
+}
+
+.account-note-head time {
+  color: var(--muted);
+}
+
+.account-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .account-list > li.account-contact {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .account-reach {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

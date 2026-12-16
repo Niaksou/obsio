@@ -2,6 +2,7 @@ import { ONBOARDING_LABELS } from '@obsio/shared';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { useClientDetail } from './api.js';
+import { AccountSections } from './AccountSections.js';
 import { AuditList } from './AuditPage.js';
 import { ClientPanel } from './ClientsPage.js';
 import { DailyBars } from './DailyBars.js';
@@ -9,7 +10,10 @@ import { Loading } from '../components/Loading.js';
 
 const number = new Intl.NumberFormat('fr-FR');
 
-/** Fiche d'un client : licence, démarrage, activité sur 90 jours et historique. */
+/**
+ * Fiche d'un client : contrat, interlocuteurs et notes (registre de l'éditeur), activité,
+ * démarrage, licence et historique.
+ */
 export function ClientPage() {
   const { clientId } = useParams<{ clientId: string }>();
   const { data, error, isPending } = useClientDetail(clientId!);
@@ -31,6 +35,7 @@ export function ClientPage() {
 
       <div className="client-layout">
         <div className="client-main">
+          <AccountSections clientId={client.id} />
           <section className="usage-card">
             <div className="usage-card-head">
               <h2>Activité sur 90 jours</h2>
@@ -80,7 +85,7 @@ export function ClientPage() {
           </section>
 
           <section className="usage-card">
-            <h2>Historique de la licence</h2>
+            <h2>Historique</h2>
             {audit.length === 0 ? (
               <p className="hint">Aucune action de l'équipe sur ce client</p>
             ) : (

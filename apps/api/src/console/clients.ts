@@ -7,10 +7,11 @@ import {
   type Licence,
   type OnboardingStep,
 } from '@obsio/shared';
-import { and, asc, count, eq, gt, isNotNull, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, max, sql } from 'drizzle-orm';
 import { withOrganisation, type Database } from '../db/client.js';
 import {
   assignment,
+  clientContract,
   equipment,
   floor,
   invitation,
@@ -85,6 +86,22 @@ export async function listClients(db: Database, only?: string): Promise<ConsoleC
       .groupBy(member.organisationId),
   );
 
+  // Contrat le plus récent de chaque client (le premier par date de début décroissante).
+  const contracts = new Map<string, { endsOn: string | null; tacitRenewal: boolean }>();
+  for (const row of await db
+    .select({
+      organisationId: clientContract.clientOrganisationId,
+      endsOn: clientContract.endsOn,
+      tacitRenewal: clientContract.tacitRenewal,
+    })
+    .from(clientContract)
+    .where(only ? eq(clientContract.clientOrganisationId, only) : undefined)
+    .orderBy(desc(clientContract.startsOn), desc(clientContract.createdAt))) {
+    if (!contracts.has(row.organisationId)) {
+      contracts.set(row.organisationId, { endsOn: row.endsOn, tacitRenewal: row.tacitRenewal });
+    }
+  }
+
   const clients: ConsoleClient[] = [];
   for (const org of organisations) {
     const figures = await organisationFigures(db, org);
@@ -99,6 +116,7 @@ export async function listClients(db: Database, only?: string): Promise<ConsoleC
       members: members.get(org.id) ?? 0,
       pendingInvitations: pending.get(org.id) ?? 0,
       lastLoginAt: lastLogin ? lastLogin.toISOString() : null,
+      contract: contracts.get(org.id) ?? null,
     });
   }
   return clients;

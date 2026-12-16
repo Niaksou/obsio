@@ -182,7 +182,7 @@ export class TestClient {
 
   constructor(private readonly ctx: TestApp) {}
 
-  async request(method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, body?: object) {
+  async request(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, body?: object) {
     const response = await this.ctx.app.inject({
       method,
       url,
@@ -213,6 +213,10 @@ export class TestClient {
 
   put(url: string, body: object) {
     return this.request('PUT', url, body);
+  }
+
+  delete(url: string) {
+    return this.request('DELETE', url);
   }
 
   /**
