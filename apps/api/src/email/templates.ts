@@ -259,18 +259,33 @@ export function inspectionReminderEmail(
   };
 }
 
-/** Nouvelle demande de support, à l'équipe Obsio : le contenu reste dans la console. */
+/**
+ * Demande de support, à l'équipe Obsio : nouvelle, ou réponse du client dans le fil. Le
+ * contenu reste dans la console.
+ */
 export function supportTicketEmail(
   to: string,
-  data: { organisationName: string; authorName: string; kindLabel: string; url: string },
+  data: {
+    organisationName: string;
+    authorName: string;
+    kindLabel: string;
+    subject: string;
+    followUp: boolean;
+    url: string;
+  },
 ): Email {
+  const who = `${data.authorName} (${data.organisationName})`;
   return {
     to,
-    subject: `Support : nouvelle demande de ${data.organisationName}`,
+    subject: data.followUp
+      ? `Support : ${data.organisationName} a répondu`
+      : `Support : nouvelle demande de ${data.organisationName}`,
     ...layout(
       [
         'Bonjour,',
-        `${data.authorName} (${data.organisationName}) a envoyé une demande au support : ${data.kindLabel.toLowerCase()}.`,
+        data.followUp
+          ? `${who} a répondu dans la demande « ${data.subject} ».`
+          : `${who} a envoyé une demande au support : ${data.kindLabel.toLowerCase()}.`,
         'Lisez-la et répondez depuis la console Obsio.',
       ],
       { label: 'Ouvrir la demande', url: data.url },
@@ -278,17 +293,22 @@ export function supportTicketEmail(
   };
 }
 
-/** Réponse du support à l'auteur d'une demande. */
+/** Message de l'équipe à l'auteur d'une demande. */
 export function supportReplyEmail(
   to: string,
-  data: { subject: string; reply: string; url: string },
+  data: { subject: string; authorName: string; body: string; url: string },
 ): Email {
   return {
     to,
     subject: `Réponse du support : ${data.subject}`,
     ...layout(
-      ['Bonjour,', `L'équipe Obsio a répondu à votre demande « ${data.subject} » :`, data.reply],
-      { label: 'Voir mes demandes', url: data.url },
+      [
+        'Bonjour,',
+        `${data.authorName}, de l'équipe Obsio, a répondu à votre demande « ${data.subject} » :`,
+        data.body,
+        'Pour répondre, ouvrez la demande dans Obsio.',
+      ],
+      { label: 'Voir la demande', url: data.url },
     ),
   };
 }

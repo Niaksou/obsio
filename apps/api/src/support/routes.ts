@@ -1,35 +1,43 @@
 import {
+  consoleSupportReplySchema,
+  consoleSupportTicketDetailSchema,
   consoleSupportTicketSchema,
   consoleSupportUpdateSchema,
+  supportMessageCreateSchema,
   supportTicketCreateSchema,
+  supportTicketDetailSchema,
   supportTicketSchema,
 } from '@obsio/shared';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Guards } from '../auth/guards.js';
 import type { ApiConfig } from '../config.js';
 import { audit } from '../console/staff.js';
 import { withOrganisation, type Database } from '../db/client.js';
-import { member, supportTicket, user } from '../db/schema/index.js';
+import { supportTicket } from '../db/schema/index.js';
 import type { EmailSender } from '../email/sender.js';
-import { supportReplyEmail } from '../email/templates.js';
 import { QUOTAS, type Quotas } from '../quotas.js';
+import { notifyAuthor, notifyStaff } from './notify.js';
 import {
-  clientTicket,
+  addMessage,
   cleanUserAgent,
   consoleTicket,
   consoleTickets,
   createTicket,
+  findVisibleTicket,
   listTickets,
-  notifyStaff,
+  ticketDetail,
+  type Viewer,
 } from './tickets.js';
 
 const messageSchema = z.object({ message: z.string() });
+const notFound = { 404: messageSchema };
 
 // Support : les membres écrivent (collaborateurs compris, et même avec une licence en lecture
 // seule : c'est alors qu'ils en ont le plus besoin) ; l'équipe Obsio lit et répond dans la
-// console.
+// console. Un fil de messages par demande.
 
 export const supportRoutes: FastifyPluginAsyncZod<{
   db: Database;
@@ -41,6 +49,17 @@ export const supportRoutes: FastifyPluginAsyncZod<{
   const { requireOrganisation, requireStaff } = guards;
   const open = { collaborator: true, readOnlyLicence: true };
 
+  const viewerOf = (request: FastifyRequest): Viewer => ({
+    userId: request.user!.id,
+    seesAll: request.organisation!.role === 'admin',
+  });
+  const notifyDeps = (request: FastifyRequest) => ({
+    db,
+    config,
+    emailSender,
+    log: request.log,
+  });
+
   app.get(
     '/api/support/tickets',
     {
@@ -48,12 +67,8 @@ export const supportRoutes: FastifyPluginAsyncZod<{
       config: open,
       schema: { response: { 200: z.array(supportTicketSchema) } },
     },
-    async (request) => {
-      const { id, role } = request.organisation!;
-      return withOrganisation(db, id, (tx) =>
-        listTickets(tx, { userId: request.user!.id, seesAll: role === 'admin' }),
-      );
-    },
+    async (request) =>
+      withOrganisation(db, request.organisation!.id, (tx) => listTickets(tx, viewerOf(request))),
   );
 
   app.post(
@@ -61,30 +76,81 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     {
       preHandler: requireOrganisation,
       config: open,
-      schema: { body: supportTicketCreateSchema, response: { 201: supportTicketSchema } },
+      schema: { body: supportTicketCreateSchema, response: { 201: supportTicketDetailSchema } },
     },
     async (request, reply) => {
       const org = request.organisation!;
       const author = request.user!;
       await quotas.consume(QUOTAS.support, org.id);
-      const created = await withOrganisation(db, org.id, (tx) =>
-        createTicket(tx, {
+      const detail = await withOrganisation(db, org.id, async (tx) => {
+        const created = await createTicket(tx, {
           ...request.body,
           organisationId: org.id,
           authorId: author.id,
           userAgent: cleanUserAgent(request.headers['user-agent']),
-        }),
-      );
-      // La demande est enregistrée : un e-mail qui échoue ne doit pas la faire renvoyer.
-      try {
-        await notifyStaff({ db, config, emailSender }, created, {
-          organisationName: org.name,
-          authorName: author.name,
         });
-      } catch (error) {
-        request.log.error({ err: error }, 'Alerte de support non envoyée');
-      }
-      return reply.code(201).send(clientTicket(created, author.name, author.id));
+        return (await ticketDetail(tx, viewerOf(request), created.id))!;
+      });
+      await notifyStaff(
+        notifyDeps(request),
+        { ...detail.ticket, organisationId: org.id, authorId: author.id },
+        { organisationName: org.name, authorName: author.name, followUp: false },
+      );
+      return reply.code(201).send(detail);
+    },
+  );
+
+  app.get(
+    '/api/support/tickets/:id',
+    {
+      preHandler: requireOrganisation,
+      config: open,
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        response: { 200: supportTicketDetailSchema, ...notFound },
+      },
+    },
+    async (request, reply) => {
+      const detail = await withOrganisation(db, request.organisation!.id, (tx) =>
+        ticketDetail(tx, viewerOf(request), request.params.id),
+      );
+      return detail ?? reply.code(404).send({ message: 'Demande introuvable' });
+    },
+  );
+
+  app.post(
+    '/api/support/tickets/:id/messages',
+    {
+      preHandler: requireOrganisation,
+      config: open,
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: supportMessageCreateSchema,
+        response: { 201: supportTicketDetailSchema, ...notFound },
+      },
+    },
+    async (request, reply) => {
+      const org = request.organisation!;
+      const viewer = viewerOf(request);
+      const found = await withOrganisation(db, org.id, (tx) =>
+        findVisibleTicket(tx, viewer, request.params.id),
+      );
+      if (!found) return reply.code(404).send({ message: 'Demande introuvable' });
+      await quotas.consume(QUOTAS.support, org.id);
+      const detail = await withOrganisation(db, org.id, async (tx) => {
+        await addMessage(tx, found, {
+          authorId: viewer.userId,
+          side: 'client',
+          body: request.body.body,
+        });
+        return (await ticketDetail(tx, viewer, found.id))!;
+      });
+      await notifyStaff(notifyDeps(request), found, {
+        organisationName: org.name,
+        authorName: request.user!.name,
+        followUp: true,
+      });
+      return reply.code(201).send(detail);
     },
   );
 
@@ -107,13 +173,56 @@ export const supportRoutes: FastifyPluginAsyncZod<{
       preHandler: requireStaff,
       schema: {
         params: ticketParams,
-        response: { 200: consoleSupportTicketSchema, 404: messageSchema },
+        response: { 200: consoleSupportTicketDetailSchema, ...notFound },
       },
     },
     async (request, reply) => {
       const { organisationId, id } = request.params;
-      const ticket = await consoleTicket(db, organisationId, id);
-      return ticket ?? reply.code(404).send({ message: 'Demande introuvable' });
+      const detail = await consoleTicket(db, organisationId, id);
+      return detail ?? reply.code(404).send({ message: 'Demande introuvable' });
+    },
+  );
+
+  /** Demande d'un client, lue sous sa RLS (aucune ligne pour un autre client). */
+  async function staffTicket(organisationId: string, id: string) {
+    const [row] = await withOrganisation(db, organisationId, (tx) =>
+      tx.select().from(supportTicket).where(eq(supportTicket.id, id)),
+    );
+    return row ?? null;
+  }
+
+  app.post(
+    '/api/console/support/:organisationId/:id/messages',
+    {
+      preHandler: requireStaff,
+      schema: {
+        params: ticketParams,
+        body: consoleSupportReplySchema,
+        response: { 201: consoleSupportTicketDetailSchema, ...notFound },
+      },
+    },
+    async (request, reply) => {
+      const { organisationId, id } = request.params;
+      const found = await staffTicket(organisationId, id);
+      if (!found) return reply.code(404).send({ message: 'Demande introuvable' });
+      const { body, status } = request.body;
+      const updated = await withOrganisation(db, organisationId, (tx) =>
+        addMessage(tx, found, { authorId: request.user!.id, side: 'equipe', body, status }),
+      );
+      // Journal : le fait d'avoir répondu et l'état, jamais le texte.
+      await audit(db, {
+        actorId: request.user!.id,
+        action: 'support.repondu',
+        organisationId,
+        details: {
+          demande: id,
+          ...(updated.status !== found.status && {
+            etat: { avant: found.status, apres: updated.status },
+          }),
+        },
+      });
+      await notifyAuthor(notifyDeps(request), found, { authorName: request.user!.name, body });
+      return reply.code(201).send((await consoleTicket(db, organisationId, id))!);
     },
   );
 
@@ -124,63 +233,24 @@ export const supportRoutes: FastifyPluginAsyncZod<{
       schema: {
         params: ticketParams,
         body: consoleSupportUpdateSchema,
-        response: { 200: consoleSupportTicketSchema, 404: messageSchema },
+        response: { 200: consoleSupportTicketDetailSchema, ...notFound },
       },
     },
     async (request, reply) => {
       const { organisationId, id } = request.params;
-      const { status, reply: answer } = request.body;
-      const before = await consoleTicket(db, organisationId, id);
-      if (!before) return reply.code(404).send({ message: 'Demande introuvable' });
-
-      await withOrganisation(db, organisationId, (tx) =>
-        tx
-          .update(supportTicket)
-          .set({
-            ...(status && { status }),
-            ...(answer && { reply: answer, repliedAt: new Date(), repliedBy: request.user!.id }),
-          })
-          .where(eq(supportTicket.id, id)),
-      );
-
-      // Journal : ce qui a changé, jamais le texte de la demande ni de la réponse.
-      const details: Record<string, unknown> = { demande: id };
-      if (status && status !== before.status)
-        details.etat = { avant: before.status, apres: status };
-      if (answer) details.reponse = before.reply ? 'modifiee' : 'ajoutee';
-      await audit(db, {
-        actorId: request.user!.id,
-        action: answer ? 'support.repondu' : 'support.etat',
-        organisationId,
-        details,
-      });
-
-      if (answer && answer !== before.reply) {
-        // L'auteur n'est prévenu que s'il fait encore partie de l'organisation.
-        const [author] = await withOrganisation(db, organisationId, (tx) =>
-          tx
-            .select({ email: user.email })
-            .from(supportTicket)
-            .innerJoin(user, eq(user.id, supportTicket.authorId))
-            .innerJoin(
-              member,
-              and(eq(member.userId, user.id), eq(member.organisationId, organisationId)),
-            )
-            .where(eq(supportTicket.id, id)),
+      const found = await staffTicket(organisationId, id);
+      if (!found) return reply.code(404).send({ message: 'Demande introuvable' });
+      const { status } = request.body;
+      if (status !== found.status) {
+        await withOrganisation(db, organisationId, (tx) =>
+          tx.update(supportTicket).set({ status }).where(eq(supportTicket.id, id)),
         );
-        if (author) {
-          try {
-            await emailSender.send(
-              supportReplyEmail(author.email, {
-                subject: before.subject,
-                reply: answer,
-                url: `${config.WEB_URL}/support`,
-              }),
-            );
-          } catch (error) {
-            request.log.error({ err: error }, 'Réponse du support non envoyée par e-mail');
-          }
-        }
+        await audit(db, {
+          actorId: request.user!.id,
+          action: 'support.etat',
+          organisationId,
+          details: { demande: id, etat: { avant: found.status, apres: status } },
+        });
       }
       return (await consoleTicket(db, organisationId, id))!;
     },

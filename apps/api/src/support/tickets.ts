@@ -1,35 +1,33 @@
 import {
-  SUPPORT_KIND_LABELS,
   type ConsoleSupportTicket,
   type SupportContext,
+  type SupportMessage,
+  type SupportSide,
+  type SupportStatus,
   type SupportTicket,
   type SupportTicketCreate,
 } from '@obsio/shared';
-import { and, asc, desc, eq } from 'drizzle-orm';
-import type { ApiConfig } from '../config.js';
+import { and, asc, count, desc, eq } from 'drizzle-orm';
 import { withOrganisation, type Database, type Transaction } from '../db/client.js';
-import { member, organisation, staffMember, supportTicket, user } from '../db/schema/index.js';
-import type { EmailSender } from '../email/sender.js';
-import { supportTicketEmail } from '../email/templates.js';
+import { member, organisation, supportMessage, supportTicket, user } from '../db/schema/index.js';
 
 // Demandes de support : écrites par les membres d'une organisation (sous sa RLS), lues et
-// traitées par l'équipe Obsio depuis la console, organisation par organisation.
+// traitées par l'équipe Obsio depuis la console, organisation par organisation. Chaque demande
+// porte un fil de messages ; le premier est sa description.
 
 type Row = typeof supportTicket.$inferSelect;
 
-const iso = (date: Date | null) => (date ? date.toISOString() : null);
-
-function ticketFields(row: Row, authorName: string) {
+function ticketFields(row: Row, authorName: string, messageCount: number) {
   return {
     id: row.id,
     createdAt: row.createdAt.toISOString(),
     kind: row.kind,
     subject: row.subject,
-    description: row.description,
     status: row.status,
     authorName,
-    reply: row.reply,
-    repliedAt: iso(row.repliedAt),
+    lastMessageAt: row.lastMessageAt.toISOString(),
+    lastMessageSide: row.lastMessageSide,
+    messageCount,
   };
 }
 
@@ -39,24 +37,88 @@ export function cleanUserAgent(header: string | undefined): string | null {
   return value ? value.slice(0, 400) : null;
 }
 
+/** Nombre de messages par demande, dans le contexte RLS courant. */
+async function messageCounts(tx: Transaction) {
+  const rows = await tx
+    .select({ ticketId: supportMessage.ticketId, value: count() })
+    .from(supportMessage)
+    .groupBy(supportMessage.ticketId);
+  return new Map(rows.map((row) => [row.ticketId, row.value]));
+}
+
+/** Demande telle que la voit un membre de l'organisation. */
+function clientTicket(row: Row, authorName: string, messages: number, viewerId: string) {
+  const mine = row.authorId === viewerId;
+  return {
+    ...ticketFields(row, authorName, messages),
+    mine,
+    unread:
+      mine &&
+      row.lastMessageSide === 'equipe' &&
+      (!row.authorReadAt || row.authorReadAt < row.lastMessageAt),
+  } satisfies SupportTicket;
+}
+
+export interface Viewer {
+  userId: string;
+  /** Admin de l'organisation : voit toutes ses demandes. */
+  seesAll: boolean;
+}
+
+const visibleTo = (viewer: Viewer) =>
+  viewer.seesAll ? undefined : eq(supportTicket.authorId, viewer.userId);
+
 /** Demandes visibles par un membre : les siennes, ou toutes celles de l'organisation (admin). */
-export async function listTickets(
-  tx: Transaction,
-  viewer: { userId: string; seesAll: boolean },
-): Promise<SupportTicket[]> {
+export async function listTickets(tx: Transaction, viewer: Viewer): Promise<SupportTicket[]> {
   const rows = await tx
     .select({ ticket: supportTicket, authorName: user.name })
     .from(supportTicket)
     .innerJoin(user, eq(user.id, supportTicket.authorId))
-    .where(viewer.seesAll ? undefined : eq(supportTicket.authorId, viewer.userId))
-    .orderBy(desc(supportTicket.createdAt))
+    .where(visibleTo(viewer))
+    .orderBy(desc(supportTicket.lastMessageAt))
     .limit(200);
-  return rows.map(({ ticket, authorName }) => clientTicket(ticket, authorName, viewer.userId));
+  const counts = await messageCounts(tx);
+  return rows.map(({ ticket, authorName }) =>
+    clientTicket(ticket, authorName, counts.get(ticket.id) ?? 0, viewer.userId),
+  );
 }
 
-/** Demande telle que la voit un membre de l'organisation. */
-export function clientTicket(row: Row, authorName: string, viewerId: string): SupportTicket {
-  return { ...ticketFields(row, authorName), mine: row.authorId === viewerId };
+async function threadOf(tx: Transaction, ticketId: string): Promise<SupportMessage[]> {
+  const rows = await tx
+    .select({ message: supportMessage, authorName: user.name })
+    .from(supportMessage)
+    .innerJoin(user, eq(user.id, supportMessage.authorId))
+    .where(eq(supportMessage.ticketId, ticketId))
+    .orderBy(asc(supportMessage.createdAt));
+  return rows.map(({ message, authorName }) => ({
+    id: message.id,
+    createdAt: message.createdAt.toISOString(),
+    side: message.side,
+    authorName,
+    body: message.body,
+  }));
+}
+
+/**
+ * Une demande et son fil, si le membre peut la voir. Lue par son auteur, ses réponses ne sont
+ * plus « nouvelles ».
+ */
+export async function ticketDetail(tx: Transaction, viewer: Viewer, ticketId: string) {
+  const [found] = await tx
+    .select({ ticket: supportTicket, authorName: user.name })
+    .from(supportTicket)
+    .innerJoin(user, eq(user.id, supportTicket.authorId))
+    .where(and(eq(supportTicket.id, ticketId), visibleTo(viewer)));
+  if (!found) return null;
+  const messages = await threadOf(tx, ticketId);
+  const ticket = clientTicket(found.ticket, found.authorName, messages.length, viewer.userId);
+  if (ticket.unread) {
+    await tx
+      .update(supportTicket)
+      .set({ authorReadAt: new Date() })
+      .where(eq(supportTicket.id, ticketId));
+  }
+  return { ticket: { ...ticket, unread: false }, messages };
 }
 
 export async function createTicket(
@@ -75,30 +137,62 @@ export async function createTicket(
       authorId: input.authorId,
       kind: input.kind,
       subject: input.subject,
-      description: input.description,
       context,
     })
     .returning();
+  await tx.insert(supportMessage).values({
+    organisationId: input.organisationId,
+    ticketId: created!.id,
+    authorId: input.authorId,
+    side: 'client',
+    body: input.description,
+    createdAt: created!.createdAt,
+  });
   return created!;
 }
 
-/** Prévient chaque membre de l'équipe Obsio, sans le contenu de la demande. */
-export async function notifyStaff(
-  deps: { db: Database; config: ApiConfig; emailSender: EmailSender },
-  ticket: Row,
-  names: { organisationName: string; authorName: string },
+/**
+ * Ajoute un message au fil et met la demande à jour. Côté client, une demande résolue repasse
+ * en cours ; côté équipe, l'état choisi, « en cours » par défaut.
+ */
+export async function addMessage(
+  tx: Transaction,
+  ticket: Pick<Row, 'id' | 'organisationId' | 'status'>,
+  message: { authorId: string; side: SupportSide; body: string; status?: SupportStatus },
 ) {
-  const staff = await deps.db
-    .select({ email: user.email })
-    .from(staffMember)
-    .innerJoin(user, eq(user.id, staffMember.userId));
-  const url = `${deps.config.WEB_URL}/console/support/${ticket.organisationId}/${ticket.id}`;
-  for (const { email } of staff) {
-    await deps.emailSender.send(
-      supportTicketEmail(email, { ...names, kindLabel: SUPPORT_KIND_LABELS[ticket.kind], url }),
-    );
-  }
+  const now = new Date();
+  await tx.insert(supportMessage).values({
+    organisationId: ticket.organisationId,
+    ticketId: ticket.id,
+    authorId: message.authorId,
+    side: message.side,
+    body: message.body,
+    createdAt: now,
+  });
+  const status: SupportStatus =
+    message.side === 'equipe'
+      ? (message.status ?? 'en_cours')
+      : ticket.status === 'nouvelle'
+        ? 'nouvelle'
+        : 'en_cours';
+  const [updated] = await tx
+    .update(supportTicket)
+    .set({ status, lastMessageAt: now, lastMessageSide: message.side })
+    .where(eq(supportTicket.id, ticket.id))
+    .returning();
+  return updated!;
 }
+
+/** Demande visible par un membre, sans son fil (pour y répondre). */
+export async function findVisibleTicket(tx: Transaction, viewer: Viewer, ticketId: string) {
+  const [row] = await tx
+    .select()
+    .from(supportTicket)
+    .where(and(eq(supportTicket.id, ticketId), visibleTo(viewer)));
+  return row ?? null;
+}
+
+// --- Console
 
 async function consoleRows(tx: Transaction, organisationId: string, ticketId?: string) {
   return (
@@ -117,16 +211,17 @@ async function consoleRows(tx: Transaction, organisationId: string, ticketId?: s
         and(eq(member.userId, supportTicket.authorId), eq(member.organisationId, organisationId)),
       )
       .where(ticketId ? eq(supportTicket.id, ticketId) : undefined)
-      .orderBy(desc(supportTicket.createdAt))
+      .orderBy(desc(supportTicket.lastMessageAt))
   );
 }
 
 function toConsoleTicket(
   row: Awaited<ReturnType<typeof consoleRows>>[number],
   org: { id: string; name: string },
+  messages: number,
 ): ConsoleSupportTicket {
   return {
-    ...ticketFields(row.ticket, row.authorName),
+    ...ticketFields(row.ticket, row.authorName, messages),
     organisationId: org.id,
     organisationName: org.name,
     authorEmail: row.authorEmail,
@@ -136,7 +231,7 @@ function toConsoleTicket(
   };
 }
 
-/** Toutes les demandes, de tous les clients, la plus récente d'abord. */
+/** Toutes les demandes, de tous les clients, la plus récemment active d'abord. */
 export async function consoleTickets(db: Database): Promise<ConsoleSupportTicket[]> {
   const organisations = await db
     .select({ id: organisation.id, name: organisation.name })
@@ -144,16 +239,25 @@ export async function consoleTickets(db: Database): Promise<ConsoleSupportTicket
     .orderBy(asc(organisation.name));
   const tickets: ConsoleSupportTicket[] = [];
   for (const org of organisations) {
-    const rows = await withOrganisation(db, org.id, (tx) => consoleRows(tx, org.id));
-    tickets.push(...rows.map((row) => toConsoleTicket(row, org)));
+    const found = await withOrganisation(db, org.id, async (tx) => ({
+      rows: await consoleRows(tx, org.id),
+      counts: await messageCounts(tx),
+    }));
+    tickets.push(
+      ...found.rows.map((row) => toConsoleTicket(row, org, found.counts.get(row.ticket.id) ?? 0)),
+    );
   }
-  return tickets.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return tickets.sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
 }
 
-/** Une demande d'un client, ou null si elle n'existe pas chez lui. */
+/** Une demande d'un client et son fil, ou null si elle n'existe pas chez lui. */
 export async function consoleTicket(db: Database, organisationId: string, ticketId: string) {
   const org = await db.query.organisation.findFirst({ where: eq(organisation.id, organisationId) });
   if (!org) return null;
-  const [row] = await withOrganisation(db, org.id, (tx) => consoleRows(tx, org.id, ticketId));
-  return row ? toConsoleTicket(row, org) : null;
+  return withOrganisation(db, org.id, async (tx) => {
+    const [row] = await consoleRows(tx, org.id, ticketId);
+    if (!row) return null;
+    const messages = await threadOf(tx, ticketId);
+    return { ticket: toConsoleTicket(row, org, messages.length), messages };
+  });
 }

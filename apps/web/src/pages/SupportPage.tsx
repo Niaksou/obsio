@@ -7,64 +7,69 @@ import {
 } from '@obsio/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useLocation } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
 import { Loading } from '../components/Loading.js';
 import { MutationError } from '../components/MutationError.js';
 import { keys, useRole } from '../queries.js';
+import { formatTime, SupportReplyBox, SupportThread } from '../support/SupportThread.js';
 
 /** Page d'où l'utilisateur est venu (lien du menu), jointe à la demande. */
 function usePreviousPage(): string | null {
   const state: unknown = useLocation().state;
   const from = (state as { from?: unknown } | null)?.from;
-  return typeof from === 'string' && from.startsWith('/') && from !== '/support'
+  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('/support')
     ? from.slice(0, 500)
     : null;
 }
 
-const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString('fr-FR', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+export function StatusBadge({ status }: { status: SupportTicket['status'] }) {
+  return <span className={`badge support-status-${status}`}>{SUPPORT_STATUS_LABELS[status]}</span>;
+}
 
-/** Aide et support : demandes adressées à l'équipe Obsio, et ses réponses. */
+/** Aide et support : nouvelle demande, et les demandes déjà envoyées. */
 export function SupportPage() {
   const admin = useRole() === 'admin';
   const tickets = useQuery({ queryKey: keys.supportTickets, queryFn: api.supportTickets });
-  const [sent, setSent] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const empty = tickets.data?.length === 0;
 
   return (
     <div className="page">
       <div className="title-row">
         <h1>Aide et support</h1>
+        {!writing && !empty && (
+          <button type="button" className="title-action" onClick={() => setWriting(true)}>
+            Nouvelle demande
+          </button>
+        )}
       </div>
       <p className="hint support-intro">
         Un problème, une question ou une idée : écrivez à l’équipe Obsio. Elle répond ici et par
         e-mail, en général sous deux jours ouvrés.
       </p>
-      {sent ? (
-        <div className="card support-sent" role="status">
-          <p>Demande envoyée. Vous recevrez la réponse par e-mail.</p>
-          <button type="button" className="quiet" onClick={() => setSent(false)}>
-            Envoyer une autre demande
-          </button>
-        </div>
-      ) : (
-        <SupportForm onSent={() => setSent(true)} />
-      )}
+      {(writing || empty) && <SupportForm onCancel={empty ? undefined : () => setWriting(false)} />}
 
       <h2>{admin ? 'Demandes de l’organisation' : 'Mes demandes'}</h2>
       {tickets.isPending && <Loading inline />}
       {tickets.error && <p className="error">{tickets.error.message}</p>}
-      {tickets.data?.length === 0 && <p className="empty">Aucune demande pour l’instant.</p>}
+      {empty && <p className="empty">Aucune demande pour l’instant.</p>}
       {tickets.data && tickets.data.length > 0 && (
-        <ul className="rows support-tickets">
+        <ul className="rows">
           {tickets.data.map((ticket) => (
-            <TicketRow key={ticket.id} ticket={ticket} />
+            <li key={ticket.id}>
+              <Link to={`/support/${ticket.id}`} className="row-link support-row">
+                <span className="row-title">
+                  {ticket.unread && <span className="support-unread">Nouvelle réponse</span>}
+                  {ticket.subject}
+                </span>
+                <span className="row-meta">
+                  {SUPPORT_KIND_LABELS[ticket.kind]} · {formatTime(ticket.lastMessageAt)}
+                  {!ticket.mine && ` · ${ticket.authorName}`}
+                </span>
+                <StatusBadge status={ticket.status} />
+              </Link>
+            </li>
           ))}
         </ul>
       )}
@@ -72,14 +77,16 @@ export function SupportPage() {
   );
 }
 
-function SupportForm({ onSent }: { onSent: () => void }) {
+function SupportForm({ onCancel }: { onCancel?: () => void }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const page = usePreviousPage();
   const create = useMutation({
     mutationFn: api.createSupportTicket,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.supportTickets });
-      onSent();
+    onSuccess: async (detail) => {
+      queryClient.setQueryData(keys.supportTicket(detail.ticket.id), detail);
+      await queryClient.invalidateQueries({ queryKey: keys.supportTickets, exact: true });
+      void navigate(`/support/${detail.ticket.id}`, { state: { sent: true } });
     },
   });
 
@@ -139,35 +146,69 @@ function SupportForm({ onSent }: { onSent: () => void }) {
         <button type="submit" disabled={create.isPending}>
           {create.isPending ? 'Envoi…' : 'Envoyer'}
         </button>
+        {onCancel && (
+          <button type="button" className="quiet" onClick={onCancel}>
+            Annuler
+          </button>
+        )}
       </div>
     </form>
   );
 }
 
-function TicketRow({ ticket }: { ticket: SupportTicket }) {
+/** Une demande et son fil ; l'ouvrir marque la réponse de l'équipe comme lue. */
+export function SupportTicketPage() {
+  const { ticketId = '' } = useParams();
+  const queryClient = useQueryClient();
+  const sent = (useLocation().state as { sent?: boolean } | null)?.sent;
+  const detail = useQuery({
+    queryKey: keys.supportTicket(ticketId),
+    queryFn: async () => {
+      const result = await api.supportTicket(ticketId);
+      // Lue : le repère « Nouvelle réponse » disparaît de la liste.
+      void queryClient.invalidateQueries({ queryKey: keys.supportTickets, exact: true });
+      return result;
+    },
+  });
+  const reply = useMutation({
+    mutationFn: (body: string) => api.replySupportTicket(ticketId, body),
+    onSuccess: (result) => {
+      queryClient.setQueryData(keys.supportTicket(ticketId), result);
+      void queryClient.invalidateQueries({ queryKey: keys.supportTickets, exact: true });
+    },
+  });
+
+  if (detail.isPending) return <Loading />;
+  if (detail.error) return <p className="error">{detail.error.message}</p>;
+  const { ticket, messages } = detail.data;
+
   return (
-    <li className="support-ticket">
-      <details>
-        <summary>
-          <span className="row-title">{ticket.subject}</span>
-          <span className="row-meta">
-            {SUPPORT_KIND_LABELS[ticket.kind]} · {dateTime(ticket.createdAt)}
-            {!ticket.mine && ` · ${ticket.authorName}`}
-          </span>
-          <span className={`badge support-status-${ticket.status}`}>
-            {SUPPORT_STATUS_LABELS[ticket.status]}
-          </span>
-        </summary>
-        <p className="support-text">{ticket.description}</p>
-        {ticket.reply && (
-          <div className="support-reply">
-            <p className="row-meta">
-              Réponse de l’équipe Obsio, {dateTime(ticket.repliedAt ?? ticket.createdAt)}
-            </p>
-            <p className="support-text">{ticket.reply}</p>
-          </div>
-        )}
-      </details>
-    </li>
+    <div className="page support-ticket-page">
+      <p className="crumbs">
+        <Link to="/support">Aide et support</Link>
+      </p>
+      <div className="title-row">
+        <div>
+          <p className="row-meta">
+            {SUPPORT_KIND_LABELS[ticket.kind]} · envoyée le {formatTime(ticket.createdAt)}
+            {!ticket.mine && ` par ${ticket.authorName}`}
+          </p>
+          <h1>{ticket.subject}</h1>
+        </div>
+        <StatusBadge status={ticket.status} />
+      </div>
+      {sent && messages.length === 1 && (
+        <p className="support-notice" role="status">
+          Demande envoyée. Vous recevrez la réponse par e-mail, et elle s’affichera ici.
+        </p>
+      )}
+      <SupportThread messages={messages} self="client" />
+      <SupportReplyBox
+        label={ticket.status === 'resolue' ? 'Le problème persiste ? Répondez ici' : 'Répondre'}
+        pending={reply.isPending}
+        error={reply.error}
+        onSend={(body) => reply.mutateAsync(body)}
+      />
+    </div>
   );
 }

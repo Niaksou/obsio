@@ -41,6 +41,7 @@ import {
   type SiteInput,
   inspectionSchema,
   supportTicketSchema,
+  supportTicketDetailSchema,
   type SupportTicketCreate,
   type InspectionKind,
   type UpdateInspection,
@@ -191,8 +192,12 @@ export const api = {
   inspections: () => request(z.array(inspectionSchema), 'GET', '/api/inspections'),
 
   supportTickets: () => request(z.array(supportTicketSchema), 'GET', '/api/support/tickets'),
+  supportTicket: (id: string) =>
+    request(supportTicketDetailSchema, 'GET', `/api/support/tickets/${id}`),
   createSupportTicket: (input: SupportTicketCreate) =>
-    request(supportTicketSchema, 'POST', '/api/support/tickets', input),
+    request(supportTicketDetailSchema, 'POST', '/api/support/tickets', input),
+  replySupportTicket: (id: string, body: string) =>
+    request(supportTicketDetailSchema, 'POST', `/api/support/tickets/${id}/messages`, { body }),
   siteInspections: (siteId: string) =>
     request(z.array(inspectionSchema), 'GET', `/api/sites/${siteId}/inspections`),
   updateInspection: (siteId: string, kind: InspectionKind, input: UpdateInspection) =>

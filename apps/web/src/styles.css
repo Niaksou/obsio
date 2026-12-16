@@ -4777,60 +4777,91 @@ li.open .item-number {
   margin: -16px 0 16px;
 }
 
-.support-form,
-.support-sent {
+.support-form {
   display: grid;
   gap: 16px;
   max-width: 640px;
-  margin-bottom: 32px;
+  margin: 0 0 32px;
 }
 
 .support-form h3 {
   margin: 0;
 }
 
-.support-sent p {
-  margin: 0;
-}
-
-.support-sent button {
-  justify-self: start;
-}
-
-.support-ticket summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
-  padding: 12px 16px;
-  cursor: pointer;
-  list-style: none;
-  transition: background-color 140ms var(--ease);
-}
-
-.support-ticket summary::-webkit-details-marker {
-  display: none;
-}
-
-.support-ticket summary:hover {
-  background: var(--surface-tint);
-}
-
-.support-ticket summary:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--copper);
-}
-
-.support-ticket summary .badge {
+.support-row .badge {
   margin-left: auto;
 }
 
-.support-ticket details[open] summary {
-  border-bottom: 1px solid var(--line-soft);
+.support-unread {
+  margin-right: 8px;
+  padding: 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--surface);
+  background: var(--cobalt);
+  border-radius: var(--radius-tag);
 }
 
-.support-ticket details > :not(summary) {
-  margin: 12px 16px;
+/* Fil lisible sur un grand écran, aligné sur le titre comme les autres pages. */
+.support-ticket-page > * {
+  max-width: 760px;
+}
+
+.support-ticket-page .title-row h1 {
+  margin: 4px 0 0;
+}
+
+.support-notice {
+  margin: 0 0 8px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--patina);
+  border-radius: var(--radius);
+}
+
+/* Fil : messages du client sur la tôle, ceux de l'équipe en blanc, filet de couleur. */
+.support-thread {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.support-message {
+  max-width: 88%;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.support-message.own {
+  justify-self: end;
+  background: var(--paper-deep);
+}
+
+.support-message-equipe {
+  border-left: 2px solid var(--patina);
+}
+
+.support-message-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0 0 6px;
+  font-size: 0.875rem;
+}
+
+.support-message-head time {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.support-message .support-text {
+  margin: 0;
 }
 
 .support-text {
@@ -4838,20 +4869,9 @@ li.open .item-number {
   overflow-wrap: anywhere;
 }
 
-.support-reply {
-  padding: 12px 16px;
-  background: var(--surface-tint);
-  border-left: 2px solid var(--patina);
-  border-radius: var(--radius);
-}
-
-.support-reply p {
-  margin: 0;
-}
-
-.support-reply .row-meta {
-  margin-bottom: 4px;
-  font-size: 0.875rem;
+.support-reply-box {
+  display: grid;
+  gap: 12px;
 }
 
 .support-status-nouvelle {
@@ -4866,8 +4886,8 @@ li.open .item-number {
   color: var(--done);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .support-ticket summary {
-    transition: none;
+@media (max-width: 640px) {
+  .support-message {
+    max-width: 100%;
   }
 }

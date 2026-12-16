@@ -12,11 +12,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Loading } from '../components/Loading.js';
 import { MutationError } from '../components/MutationError.js';
-import { useSupport, useSupportTicket, useUpdateSupportTicket } from './api.js';
+import {
+  useReplySupportTicket,
+  useSupport,
+  useSupportTicket,
+  useUpdateSupportTicket,
+} from './api.js';
+import { formatTime, SupportReplyBox, SupportThread } from '../support/SupportThread.js';
 
 const iconProps = { size: 18, strokeWidth: 1.5, 'aria-hidden': true } as const;
-const timeFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-const formatTime = (iso: string) => timeFormat.format(new Date(iso));
 
 const FILTERS = {
   a_traiter: { label: 'À traiter', keep: (t: ConsoleSupportTicket) => t.status !== 'resolue' },
@@ -25,9 +29,12 @@ const FILTERS = {
 } as const;
 type Filter = keyof typeof FILTERS;
 
-/** Demandes à traiter (nouvelles ou en cours), pour le compteur de la barre. */
-export const openTickets = (tickets: ConsoleSupportTicket[]) =>
-  tickets.filter((ticket) => ticket.status !== 'resolue').length;
+/** Le client attend une réponse : il a écrit en dernier, demande non résolue. */
+export const awaitsTeam = (ticket: ConsoleSupportTicket) =>
+  ticket.lastMessageSide === 'client' && ticket.status !== 'resolue';
+
+/** Demandes qui attendent une réponse de l'équipe, pour le compteur de la barre. */
+export const openTickets = (tickets: ConsoleSupportTicket[]) => tickets.filter(awaitsTeam).length;
 
 const ticketPath = (t: ConsoleSupportTicket) => `/console/support/${t.organisationId}/${t.id}`;
 
@@ -80,7 +87,7 @@ export function SupportPage() {
                 <th scope="col">Sujet</th>
                 <th scope="col">Client</th>
                 <th scope="col">Type</th>
-                <th scope="col">Reçue</th>
+                <th scope="col">Dernier message</th>
                 <th scope="col">État</th>
               </tr>
             </thead>
@@ -99,8 +106,11 @@ export function SupportPage() {
                   </th>
                   <td data-label="Client">{ticket.organisationName}</td>
                   <td data-label="Type">{SUPPORT_KIND_LABELS[ticket.kind]}</td>
-                  <td className="muted-cell" data-label="Reçue">
-                    {formatTime(ticket.createdAt)}
+                  <td className="muted-cell" data-label="Dernier message">
+                    {formatTime(ticket.lastMessageAt)}
+                    {awaitsTeam(ticket) && (
+                      <span className="support-waiting">Attend une réponse</span>
+                    )}
                   </td>
                   <td data-label="État">
                     <StatusBadge status={ticket.status} />
@@ -121,14 +131,15 @@ function roleLabel(role: string | null) {
   return parsed.success ? ROLE_LABELS[parsed.data] : role;
 }
 
-/** Une demande : son contenu, son contexte, la réponse et l'état. */
+/** Une demande : son fil, la réponse, le contexte et l'état. */
 export function SupportTicketPage() {
   const { organisationId = '', ticketId = '' } = useParams();
-  const { data: ticket, error, isPending } = useSupportTicket(organisationId, ticketId);
+  const { data, error, isPending } = useSupportTicket(organisationId, ticketId);
+  const reply = useReplySupportTicket(organisationId, ticketId);
 
   if (isPending) return <Loading />;
   if (error) return <p className="error">{error.message}</p>;
-  const { context } = ticket;
+  const { ticket, messages } = data;
 
   return (
     <div className="console-page">
@@ -140,86 +151,81 @@ export function SupportTicketPage() {
         <div className="client-main support-detail">
           <div className="console-title">
             <p className="hint">
-              {SUPPORT_KIND_LABELS[ticket.kind]} · reçue le {formatTime(ticket.createdAt)}
+              {SUPPORT_KIND_LABELS[ticket.kind]} · {ticket.organisationName} · reçue le{' '}
+              {formatTime(ticket.createdAt)}
             </p>
             <h1>{ticket.subject}</h1>
           </div>
-          <p className="support-text">{ticket.description}</p>
-          <dl className="details">
-            <dt>Client</dt>
-            <dd>
-              <Link to={`/console/clients/${ticket.organisationId}`}>
-                {ticket.organisationName}
-              </Link>
-            </dd>
-            <dt>Auteur</dt>
-            <dd>
-              {ticket.authorName} ({roleLabel(ticket.authorRole)}),{' '}
-              <a href={`mailto:${ticket.authorEmail}`}>{ticket.authorEmail}</a>
-            </dd>
-            <dt>Page</dt>
-            <dd>{context.page ? <code>{context.page}</code> : '—'}</dd>
-            <dt>Navigateur</dt>
-            <dd className="support-agent">{context.userAgent ?? '—'}</dd>
-            <dt>Écran</dt>
-            <dd>{context.viewport ?? '—'}</dd>
-          </dl>
+          <SupportThread messages={messages} self="equipe" />
+          <SupportReplyBox
+            label="Votre réponse"
+            pending={reply.isPending}
+            error={reply.error}
+            submitLabel="Envoyer au client"
+            onSend={(body, form) =>
+              reply.mutateAsync({ body, status: supportStatusSchema.parse(form.get('status')) })
+            }
+          >
+            <label className="support-after">
+              Après l’envoi, la demande est
+              <select name="status" defaultValue="en_cours">
+                {SUPPORT_STATUSES.filter((status) => status !== 'nouvelle').map((status) => (
+                  <option key={status} value={status}>
+                    {SUPPORT_STATUS_LABELS[status].toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </SupportReplyBox>
+          <p className="hint">Le client reçoit votre réponse par e-mail, avec son texte.</p>
         </div>
-        {/* La clé remet le formulaire à jour quand la demande change (autre demande, réponse). */}
-        <ReplyPanel key={`${ticket.id}-${ticket.updatedAt}`} ticket={ticket} />
+        <TicketPanel ticket={ticket} />
       </div>
     </div>
   );
 }
 
-function ReplyPanel({ ticket }: { ticket: ConsoleSupportTicket }) {
+function TicketPanel({ ticket }: { ticket: ConsoleSupportTicket }) {
   const update = useUpdateSupportTicket(ticket.organisationId, ticket.id);
-
+  const { context } = ticket;
   return (
-    <form
-      className="console-panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const reply = String(data.get('reply') ?? '').trim();
-        const status = supportStatusSchema.parse(data.get('status'));
-        update.mutate({ status, ...(reply && reply !== ticket.reply ? { reply } : {}) });
-      }}
-    >
+    <aside className="console-panel">
       <div className="console-panel-head">
-        <div>
-          <h2>Réponse</h2>
-          <p className="hint">
-            {ticket.repliedAt
-              ? `Envoyée le ${formatTime(ticket.repliedAt)}. La modifier renvoie un e-mail.`
-              : 'Envoyée par e-mail à l’auteur et affichée dans sa page « Aide et support ».'}
-          </p>
-        </div>
+        <h2>Demande</h2>
         <StatusBadge status={ticket.status} />
       </div>
-      <label>
-        Message
-        <textarea name="reply" rows={8} maxLength={5000} defaultValue={ticket.reply ?? ''} />
-      </label>
-      <label>
-        État
-        <select
-          name="status"
-          defaultValue={ticket.status === 'nouvelle' ? 'en_cours' : ticket.status}
-        >
-          {SUPPORT_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {SUPPORT_STATUS_LABELS[status]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <MutationError error={update.error} />
-      <div className="console-actions">
-        <button type="submit" disabled={update.isPending}>
-          {update.isPending ? 'Envoi…' : 'Enregistrer'}
-        </button>
+      <div className="segmented segmented-small" role="group" aria-label="État">
+        {SUPPORT_STATUSES.map((status) => (
+          <button
+            key={status}
+            type="button"
+            aria-pressed={ticket.status === status}
+            disabled={update.isPending}
+            onClick={() => update.mutate({ status })}
+          >
+            {SUPPORT_STATUS_LABELS[status]}
+          </button>
+        ))}
       </div>
-    </form>
+      <MutationError error={update.error} />
+      <dl className="details">
+        <dt>Client</dt>
+        <dd>
+          <Link to={`/console/clients/${ticket.organisationId}`}>{ticket.organisationName}</Link>
+        </dd>
+        <dt>Auteur</dt>
+        <dd>
+          {ticket.authorName} ({roleLabel(ticket.authorRole)})
+          <br />
+          <a href={`mailto:${ticket.authorEmail}`}>{ticket.authorEmail}</a>
+        </dd>
+        <dt>Page</dt>
+        <dd>{context.page ? <code>{context.page}</code> : '—'}</dd>
+        <dt>Navigateur</dt>
+        <dd className="support-agent">{context.userAgent ?? '—'}</dd>
+        <dt>Écran</dt>
+        <dd>{context.viewport ?? '—'}</dd>
+      </dl>
+    </aside>
   );
 }

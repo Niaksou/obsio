@@ -2,7 +2,7 @@ import { defaultLicence } from '@obsio/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { setStaff } from '../src/console/staff.js';
 import { createDatabase, withOrganisation } from '../src/db/client.js';
-import { supportTicket } from '../src/db/schema/index.js';
+import { supportMessage, supportTicket } from '../src/db/schema/index.js';
 import { buildTestApp, clientHelpers, resetDatabase, TestClient } from './helpers.js';
 import { saveLicence } from '../src/licences/licence.js';
 import { passkeySession as passkeySessionFor } from './passkey-session.js';
@@ -55,11 +55,10 @@ describe('Demandes de support côté client', () => {
     const created = await bob.post('/api/support/tickets', ticket());
     expect(created.statusCode).toBe(201);
     expect(created.json()).toMatchObject({
-      status: 'nouvelle',
-      authorName: 'Bob',
-      mine: true,
-      reply: null,
+      ticket: { status: 'nouvelle', authorName: 'Bob', mine: true, messageCount: 1 },
+      messages: [{ side: 'client', authorName: 'Bob', body: ticket().description }],
     });
+    const bobTicket = created.json().ticket.id as string;
     await admin.post('/api/support/tickets', { ...ticket('Question'), kind: 'question' });
 
     const bobs = (await bob.get('/api/support/tickets')).json();
@@ -67,6 +66,15 @@ describe('Demandes de support côté client', () => {
     const all = (await admin.get('/api/support/tickets')).json();
     expect(all).toHaveLength(2);
     expect(all.find((t: { authorName: string }) => t.authorName === 'Bob').mine).toBe(false);
+
+    // Le fil : l'admin le lit et y répond, Bob ne voit pas celui de l'admin.
+    expect((await admin.get(`/api/support/tickets/${bobTicket}`)).statusCode).toBe(200);
+    const adminTicket = all.find((t: { authorName: string }) => t.authorName === 'Alice').id;
+    expect((await bob.get(`/api/support/tickets/${adminTicket}`)).statusCode).toBe(404);
+    expect(
+      (await bob.post(`/api/support/tickets/${adminTicket}/messages`, { body: 'Moi aussi' }))
+        .statusCode,
+    ).toBe(404);
   });
 
   it('une organisation ne voit pas les demandes d’une autre', async () => {
@@ -74,9 +82,10 @@ describe('Demandes de support côté client', () => {
     const b = await openClient('Usine B', 'Bruno', 'bruno@example.org');
     await a.admin.post('/api/support/tickets', ticket());
     expect((await b.admin.get('/api/support/tickets')).json()).toEqual([]);
-    const rows = await withOrganisation(ctx.db, b.organisationId, (tx) =>
-      tx.select().from(supportTicket),
-    );
+    const rows = await withOrganisation(ctx.db, b.organisationId, async (tx) => [
+      ...(await tx.select().from(supportTicket)),
+      ...(await tx.select().from(supportMessage)),
+    ]);
     expect(rows).toEqual([]);
   });
 
@@ -108,21 +117,25 @@ describe('Demandes de support côté client', () => {
     expect((await admin.post('/api/support/tickets', ticket())).statusCode).toBe(429);
   });
 
-  it('l’application ne peut pas supprimer une demande', async () => {
+  it('l’application ne peut ni supprimer une demande ni réécrire un message', async () => {
     const { admin, organisationId } = await openClient('Usine', 'Alice', 'alice@example.org');
     await admin.post('/api/support/tickets', ticket());
+    const scoped = (fn: Parameters<typeof withOrganisation>[2]) =>
+      withOrganisation(ctx.db, organisationId, fn);
+    await expect(scoped((tx) => tx.delete(supportTicket))).rejects.toThrow();
+    await expect(scoped((tx) => tx.delete(supportMessage))).rejects.toThrow();
     await expect(
-      withOrganisation(ctx.db, organisationId, (tx) => tx.delete(supportTicket)),
+      scoped((tx) => tx.update(supportMessage).set({ body: 'réécrit' })),
     ).rejects.toThrow();
   });
 });
 
 describe('Demandes de support dans la console', () => {
-  it('prévient l’équipe, qui lit, répond et change l’état ; l’auteur reçoit la réponse', async () => {
+  it('fil complet : l’équipe répond, le client relance, chacun est prévenu', async () => {
     const staff = await staffConsole();
     ctx.emailSender.sent.length = 0;
     const { admin, organisationId } = await openClient('Usine', 'Alice', 'alice@example.org');
-    const created = (await admin.post('/api/support/tickets', ticket())).json();
+    const created = (await admin.post('/api/support/tickets', ticket())).json().ticket;
 
     // Alerte à l'équipe, sans le contenu de la demande.
     const alert = ctx.emailSender.sent.find((mail) => mail.to === 'camille@obsio.fr');
@@ -137,42 +150,83 @@ describe('Demandes de support dans la console', () => {
       organisationName: 'Usine',
       authorEmail: 'alice@example.org',
       authorRole: 'admin',
+      lastMessageSide: 'client',
       context: { page: '/etages/42', viewport: '390×844', userAgent: expect.any(String) },
     });
 
+    // Réponse de l'équipe : en cours par défaut, envoyée à l'auteur avec son texte.
     const path = `/api/console/support/${organisationId}/${created.id}`;
-    const answered = await staff.patch(path, {
-      status: 'resolue',
-      reply: 'Corrigé, rechargez la page.\nMerci du signalement.',
+    const answered = await staff.post(`${path}/messages`, {
+      body: 'Rechargez la page, est-ce mieux ?\nMerci du signalement.',
     });
-    expect(answered.statusCode).toBe(200);
-    expect(answered.json()).toMatchObject({ status: 'resolue', reply: expect.any(String) });
-
+    expect(answered.statusCode).toBe(201);
+    expect(answered.json().ticket).toMatchObject({
+      status: 'en_cours',
+      lastMessageSide: 'equipe',
+      messageCount: 2,
+    });
     const mail = ctx.emailSender.sent.filter((m) => m.to === 'alice@example.org').at(-1);
     expect(mail?.subject).toBe('Réponse du support : Le plan ne s’affiche pas');
-    expect(mail?.text).toContain('Corrigé, rechargez la page.');
+    expect(mail?.text).toContain('Rechargez la page');
+    expect(mail?.text).toContain(`/support/${created.id}`);
 
-    const seen = (await admin.get('/api/support/tickets')).json();
-    expect(seen[0]).toMatchObject({ status: 'resolue', reply: expect.stringContaining('Corrigé') });
+    // Nouvelle réponse pour l'auteur, jusqu'à ce qu'il ouvre le fil.
+    expect((await admin.get('/api/support/tickets')).json()[0].unread).toBe(true);
+    const thread = (await admin.get(`/api/support/tickets/${created.id}`)).json();
+    expect(thread.messages.map((m: { side: string }) => m.side)).toEqual(['client', 'equipe']);
+    expect(thread.messages[1].authorName).toBe('Camille');
+    expect((await admin.get('/api/support/tickets')).json()[0].unread).toBe(false);
 
-    // Journal : ce qui a changé, pas le texte.
-    const audit = (await staff.get('/api/console/audit')).json();
-    const entry = audit.find((e: { action: string }) => e.action === 'support.repondu');
-    expect(entry.details).toEqual({
-      demande: created.id,
-      etat: { avant: 'nouvelle', apres: 'resolue' },
-      reponse: 'ajoutee',
+    // Résolue, puis relancée par le client : repasse en cours, l'équipe est prévenue.
+    await staff.patch(path, { status: 'resolue' });
+    ctx.emailSender.sent.length = 0;
+    const followUp = await admin.post(`/api/support/tickets/${created.id}/messages`, {
+      body: 'Toujours blanc sur mon téléphone.',
     });
-    expect(JSON.stringify(audit)).not.toContain('rechargez');
+    expect(followUp.statusCode).toBe(201);
+    expect(followUp.json().ticket).toMatchObject({ status: 'en_cours', messageCount: 3 });
+    const relance = ctx.emailSender.sent.find((m) => m.to === 'camille@obsio.fr');
+    expect(relance?.subject).toBe('Support : Usine a répondu');
+    expect(relance?.text).not.toContain('téléphone');
+
+    // Journal : la réponse et l'état, pas le texte.
+    const audit = (await staff.get('/api/console/audit')).json();
+    expect(audit.map((e: { action: string }) => e.action)).toEqual([
+      'support.etat',
+      'support.repondu',
+    ]);
+    expect(audit[0].details).toEqual({
+      demande: created.id,
+      etat: { avant: 'en_cours', apres: 'resolue' },
+    });
+    expect(JSON.stringify(audit)).not.toContain('Rechargez');
+  });
+
+  it('une réponse peut résoudre la demande d’un coup', async () => {
+    const staff = await staffConsole();
+    const { admin, organisationId } = await openClient('Usine', 'Alice', 'alice@example.org');
+    const created = (await admin.post('/api/support/tickets', ticket())).json().ticket;
+    const answered = await staff.post(
+      `/api/console/support/${organisationId}/${created.id}/messages`,
+      { body: 'Corrigé.', status: 'resolue' },
+    );
+    expect(answered.json().ticket.status).toBe('resolue');
   });
 
   it('reste fermée aux comptes clients et répond 404 pour une demande d’un autre client', async () => {
     const staff = await staffConsole();
     const a = await openClient('Usine A', 'Alice', 'alice@example.org');
     const b = await openClient('Usine B', 'Bruno', 'bruno@example.org');
-    const created = (await a.admin.post('/api/support/tickets', ticket())).json();
+    const created = (await a.admin.post('/api/support/tickets', ticket())).json().ticket;
 
     expect((await a.admin.get('/api/console/support')).statusCode).toBe(404);
+    expect(
+      (
+        await staff.post(`/api/console/support/${b.organisationId}/${created.id}/messages`, {
+          body: 'Intrus',
+        })
+      ).statusCode,
+    ).toBe(404);
     expect(
       (await staff.get(`/api/console/support/${b.organisationId}/${created.id}`)).statusCode,
     ).toBe(404);

@@ -3,9 +3,11 @@ import {
   consoleClientDetailSchema,
   consoleClientSchema,
   consoleSessionSchema,
+  consoleSupportTicketDetailSchema,
   consoleSupportTicketSchema,
   consoleUsageSchema,
   type ConsoleClientCreate,
+  type ConsoleSupportReply,
   type ConsoleSupportUpdate,
   type Licence,
 } from '@obsio/shared';
@@ -25,10 +27,21 @@ export const consoleApi = {
     request(z.null(), 'PUT', `/api/console/clients/${id}/licence`, licence),
   support: () => request(z.array(consoleSupportTicketSchema), 'GET', '/api/console/support'),
   supportTicket: (organisationId: string, id: string) =>
-    request(consoleSupportTicketSchema, 'GET', `/api/console/support/${organisationId}/${id}`),
+    request(
+      consoleSupportTicketDetailSchema,
+      'GET',
+      `/api/console/support/${organisationId}/${id}`,
+    ),
+  replySupportTicket: (organisationId: string, id: string, body: ConsoleSupportReply) =>
+    request(
+      consoleSupportTicketDetailSchema,
+      'POST',
+      `/api/console/support/${organisationId}/${id}/messages`,
+      body,
+    ),
   updateSupportTicket: (organisationId: string, id: string, body: ConsoleSupportUpdate) =>
     request(
-      consoleSupportTicketSchema,
+      consoleSupportTicketDetailSchema,
       'PATCH',
       `/api/console/support/${organisationId}/${id}`,
       body,
@@ -107,6 +120,10 @@ export const useCreateClient = () => useConsoleMutation(consoleApi.createClient)
 export const useSaveLicence = () =>
   useConsoleMutation(({ id, licence }: { id: string; licence: Licence }) =>
     consoleApi.saveLicence(id, licence),
+  );
+export const useReplySupportTicket = (organisationId: string, id: string) =>
+  useConsoleMutation((body: ConsoleSupportReply) =>
+    consoleApi.replySupportTicket(organisationId, id, body),
   );
 export const useUpdateSupportTicket = (organisationId: string, id: string) =>
   useConsoleMutation((body: ConsoleSupportUpdate) =>

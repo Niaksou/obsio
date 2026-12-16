@@ -916,13 +916,27 @@
   gap: 24px;
 }
 
-.support-detail .support-text {
-  max-width: 70ch;
-  margin: 0;
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+/* Un message court reste lisible sur un grand écran. */
+.support-detail .support-thread,
+.support-detail .support-reply-box {
+  max-width: 760px;
+}
+
+.support-waiting {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--copper-deep);
+}
+
+.support-after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.support-after select {
+  width: auto;
 }
 
 .support-agent {

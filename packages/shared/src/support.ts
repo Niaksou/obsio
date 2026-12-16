@@ -39,29 +39,49 @@ export const supportContextSchema = z.object({
 });
 export type SupportContext = z.infer<typeof supportContextSchema>;
 
+export const SUPPORT_SIDES = ['client', 'equipe'] as const;
+export const supportSideSchema = z.enum(SUPPORT_SIDES);
+export type SupportSide = z.infer<typeof supportSideSchema>;
+
+/** Texte d'un message : la description d'une demande, une réponse. */
+export const supportBodySchema = z
+  .string()
+  .trim()
+  .min(1, 'Message vide')
+  .max(5000, '5 000 caractères au plus');
+
 export const supportTicketCreateSchema = z.object({
   kind: supportKindSchema,
   subject: z.string().trim().min(1, 'Sujet requis').max(200, '200 caractères au plus'),
-  description: z
-    .string()
-    .trim()
-    .min(1, 'Décrivez votre demande')
-    .max(5000, '5 000 caractères au plus'),
+  description: supportBodySchema,
   context: supportContextSchema.omit({ userAgent: true }),
 });
 export type SupportTicketCreate = z.infer<typeof supportTicketCreateSchema>;
+
+export const supportMessageCreateSchema = z.object({ body: supportBodySchema });
+export type SupportMessageCreate = z.infer<typeof supportMessageCreateSchema>;
+
+/** Message d'un fil : le premier est la description de la demande. */
+export const supportMessageSchema = z.object({
+  id: z.uuid(),
+  createdAt: z.iso.datetime(),
+  side: supportSideSchema,
+  authorName: z.string(),
+  body: z.string(),
+});
+export type SupportMessage = z.infer<typeof supportMessageSchema>;
 
 const ticketFields = {
   id: z.uuid(),
   createdAt: z.iso.datetime(),
   kind: supportKindSchema,
   subject: z.string(),
-  description: z.string(),
   status: supportStatusSchema,
   authorName: z.string(),
-  /** Réponse de l'équipe Obsio, visible du client ; null tant qu'elle n'a pas répondu. */
-  reply: z.string().nullable(),
-  repliedAt: z.iso.datetime().nullable(),
+  lastMessageAt: z.iso.datetime(),
+  /** Qui a écrit en dernier : « client » attend une réponse de l'équipe. */
+  lastMessageSide: supportSideSchema,
+  messageCount: z.number().int(),
 };
 
 /** Demande vue par le client : la sienne, ou toutes celles de l'organisation pour un admin. */
@@ -69,8 +89,16 @@ export const supportTicketSchema = z.object({
   ...ticketFields,
   /** Écrite par l'utilisateur qui la consulte. */
   mine: z.boolean(),
+  /** Réponse de l'équipe que l'auteur n'a pas encore lue. */
+  unread: z.boolean(),
 });
 export type SupportTicket = z.infer<typeof supportTicketSchema>;
+
+export const supportTicketDetailSchema = z.object({
+  ticket: supportTicketSchema,
+  messages: z.array(supportMessageSchema),
+});
+export type SupportTicketDetail = z.infer<typeof supportTicketDetailSchema>;
 
 /** Demande vue depuis la console Obsio. */
 export const consoleSupportTicketSchema = z.object({
@@ -84,18 +112,19 @@ export const consoleSupportTicketSchema = z.object({
 });
 export type ConsoleSupportTicket = z.infer<typeof consoleSupportTicketSchema>;
 
-/** Réponse ou changement d'état depuis la console. */
-export const consoleSupportUpdateSchema = z
-  .object({
-    status: supportStatusSchema.optional(),
-    reply: z
-      .string()
-      .trim()
-      .min(1, 'Réponse vide')
-      .max(5000, '5 000 caractères au plus')
-      .optional(),
-  })
-  .refine((body) => body.status !== undefined || body.reply !== undefined, {
-    message: 'Rien à modifier',
-  });
+export const consoleSupportTicketDetailSchema = z.object({
+  ticket: consoleSupportTicketSchema,
+  messages: z.array(supportMessageSchema),
+});
+export type ConsoleSupportTicketDetail = z.infer<typeof consoleSupportTicketDetailSchema>;
+
+/** Réponse de l'équipe, avec l'état de la demande après elle (en cours par défaut). */
+export const consoleSupportReplySchema = z.object({
+  body: supportBodySchema,
+  status: supportStatusSchema.optional(),
+});
+export type ConsoleSupportReply = z.infer<typeof consoleSupportReplySchema>;
+
+/** Changement d'état sans message. */
+export const consoleSupportUpdateSchema = z.object({ status: supportStatusSchema });
 export type ConsoleSupportUpdate = z.infer<typeof consoleSupportUpdateSchema>;

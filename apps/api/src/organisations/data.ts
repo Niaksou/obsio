@@ -21,6 +21,7 @@ import {
   reserveEvent,
   reserveSource,
   site,
+  supportMessage,
   supportTicket,
   zone,
 } from '../db/schema/index.js';
@@ -55,6 +56,7 @@ export const ORGANISATION_TABLES = [
   { table: pageView },
   // Demandes adressées au support d'Obsio, avec leur réponse.
   { table: supportTicket },
+  { table: supportMessage },
 ] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
