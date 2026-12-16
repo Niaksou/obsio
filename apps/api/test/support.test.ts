@@ -442,6 +442,30 @@ describe('Demandes de support dans la console', () => {
     expect(reopened.awaitingSince).not.toBeNull();
   });
 
+  it('prévient l’auteur sur son téléphone, sans le texte de la réponse', async () => {
+    const staff = await staffConsole();
+    const { admin, organisationId } = await openClient('Usine', 'Alice', 'alice@example.org');
+    const created = (await admin.post('/api/support/tickets', ticket())).json().ticket;
+    ctx.push.jobs.length = 0;
+
+    // Un message du client ne notifie personne sur le téléphone.
+    await admin.post(`/api/support/tickets/${created.id}/messages`, { body: 'Une précision.' });
+    expect(ctx.push.jobs).toHaveLength(0);
+
+    await staff.post(`/api/console/support/${organisationId}/${created.id}/messages`, {
+      body: 'Secret : le plan du site B.',
+    });
+    expect(ctx.push.jobs).toHaveLength(1);
+    const [job] = ctx.push.jobs;
+    expect(job).toMatchObject({
+      title: 'Obsio',
+      body: 'Obsio a répondu à votre demande',
+      url: `/support/${created.id}`,
+      tag: `support-${created.id}`,
+    });
+    expect(JSON.stringify(job)).not.toContain('Secret');
+  });
+
   it('reste fermée aux comptes clients et répond 404 pour une demande d’un autre client', async () => {
     const staff = await staffConsole();
     const a = await openClient('Usine A', 'Alice', 'alice@example.org');

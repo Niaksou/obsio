@@ -25,7 +25,7 @@ L'Éditeur ne vend aucune donnée, ne fait pas de publicité et n'utilise pas le
 
 Les données ne sont accessibles qu'à l'équipe de l'Éditeur, dans la limite de ses besoins, et à ses [sous-traitants](/sous-traitants) : hébergement (OVH, France), extraction des rapports (Mistral AI, France), envoi des e-mails (Brevo, France), journaux techniques (Better Stack, Union européenne).
 
-Les données sont hébergées en France. Seules les notifications sur le téléphone, si vous les activez, transitent par le service de notification de votre appareil (Apple, Google, Mozilla ou Microsoft, aux États-Unis), sous forme chiffrée et avec un texte réduit au nom de l'organisation, au site et au nombre de réserves.
+Les données sont hébergées en France. Seules les notifications sur le téléphone, si vous les activez, transitent par le service de notification de votre appareil (Apple, Google, Mozilla ou Microsoft, aux États-Unis), sous forme chiffrée et avec un texte réduit au nom de l'organisation, au site et au nombre de réserves, ou à l'annonce d'une réponse du support.
 
 ## 4. Cookies et stockage dans le navigateur
 

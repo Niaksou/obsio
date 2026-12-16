@@ -48,7 +48,7 @@ L'Éditeur impose à chaque sous-traitant ultérieur les mêmes obligations de p
 
 Les données sont hébergées en France, et l'Éditeur n'a pas recours à des sous-traitants situés hors de l'Union européenne pour les traiter.
 
-Seule exception : les **notifications sur le téléphone**, quand un utilisateur les active sur son appareil, transitent par le service de notification de son navigateur ou de son système (Apple, Google, Mozilla, Microsoft), dont certains sont situés aux États-Unis. Le contenu est chiffré de bout en bout pour l'appareil : ces services ne voient que l'appareil destinataire et l'heure d'envoi. Le texte se limite au nom de l'organisation, au site et au nombre de réserves. Ces transferts reposent sur la décision d'adéquation de la Commission européenne relative au cadre de protection des données UE–États-Unis, pour les services qui y sont certifiés.
+Seule exception : les **notifications sur le téléphone**, quand un utilisateur les active sur son appareil, transitent par le service de notification de son navigateur ou de son système (Apple, Google, Mozilla, Microsoft), dont certains sont situés aux États-Unis. Le contenu est chiffré de bout en bout pour l'appareil : ces services ne voient que l'appareil destinataire et l'heure d'envoi. Le texte se limite au nom de l'organisation, au site et au nombre de réserves, ou à l'annonce d'une réponse du support, sans son contenu. Ces transferts reposent sur la décision d'adéquation de la Commission européenne relative au cadre de protection des données UE–États-Unis, pour les services qui y sont certifiés.
 
 ## Article 8. Violation de données
 

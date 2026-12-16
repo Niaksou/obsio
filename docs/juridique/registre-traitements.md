@@ -12,7 +12,7 @@ Responsable : [RAISON SOCIALE], [ADRESSE DU SIÈGE], représentée par [DIRECTEU
 | --- | --- |
 | **Catégories de traitements** | Hébergement et traitement des données du service Obsio pour chaque client : comptes des utilisateurs, intervenants, rapports de vérification, réserves, plans, photos de preuve, commentaires, journal des actions, dossiers de preuves émis, abonnements aux notifications |
 | **Sous-traitants ultérieurs** | OVH SAS (hébergement, sauvegardes), Mistral AI SAS (extraction), Brevo (e-mails), Better Stack s.r.o. (journaux) : voir `sous-traitants.md` |
-| **Transferts hors UE** | Notifications sur le téléphone, via le service de l'appareil (Apple, Google, Mozilla, Microsoft, États-Unis) : contenu chiffré de bout en bout, texte limité au nom de l'organisation, au site et au nombre de réserves ; cadre UE–États-Unis de protection des données |
+| **Transferts hors UE** | Notifications sur le téléphone, via le service de l'appareil (Apple, Google, Mozilla, Microsoft, États-Unis) : contenu chiffré de bout en bout, texte limité au nom de l'organisation, au site et au nombre de réserves, ou à l'annonce d'une réponse du support ; cadre UE–États-Unis de protection des données |
 | **Mesures de sécurité** | Annexe de `dpa.md` ; détail technique dans `docs/securite.md` et `docs/securite-documentation.md` |
 
 ## Partie 2 : traitements en tant que responsable (article 30.1)

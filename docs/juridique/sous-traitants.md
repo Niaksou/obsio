@@ -28,4 +28,4 @@ Quand un utilisateur active les notifications sur son appareil, elles transitent
 | Mozilla Push Service (Mozilla Corporation) | États-Unis |
 | Windows Push Notification Services (Microsoft Corporation) | États-Unis |
 
-Le contenu est chiffré de bout en bout pour l'appareil : ces services ne voient que l'appareil destinataire et l'heure. Le texte se limite au nom de l'organisation, au site et au nombre de réserves (accord de sous-traitance, article 7).
+Le contenu est chiffré de bout en bout pour l'appareil : ces services ne voient que l'appareil destinataire et l'heure. Le texte se limite au nom de l'organisation, au site et au nombre de réserves, ou à l'annonce d'une réponse du support, sans son contenu (accord de sous-traitance, article 7).

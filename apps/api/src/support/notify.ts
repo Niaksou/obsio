@@ -1,5 +1,6 @@
 import { SUPPORT_KIND_LABELS } from '@obsio/shared';
 import { and, eq } from 'drizzle-orm';
+import type { PushQueue } from '../push/push.js';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ApiConfig } from '../config.js';
 import { withOrganisation, type Database } from '../db/client.js';
@@ -15,6 +16,7 @@ export interface NotifyDeps {
   db: Database;
   config: ApiConfig;
   emailSender: EmailSender;
+  push: PushQueue;
   log: FastifyBaseLogger;
 }
 
@@ -75,6 +77,19 @@ export async function notifyAuthor(
         .where(eq(user.id, ticket.authorId)),
     );
     if (!author) return;
+    // Sur le téléphone : un texte neutre, jamais la réponse (écran verrouillé). Une seule
+    // notification par demande sur l'appareil.
+    await deps.push
+      .enqueue({
+        userId: ticket.authorId,
+        title: 'Obsio',
+        body: 'Obsio a répondu à votre demande',
+        url: `/support/${ticket.id}`,
+        tag: `support-${ticket.id}`,
+      })
+      .catch((error: unknown) =>
+        deps.log.error({ err: error }, 'Réponse du support non notifiée sur le téléphone'),
+      );
     await deps.emailSender.send(
       supportReplyEmail(author.email, {
         subject: ticket.subject,

@@ -26,6 +26,7 @@ import type { EmailSender } from '../email/sender.js';
 import { QUOTAS, type Quotas } from '../quotas.js';
 import type { Storage } from '../storage.js';
 import { AttachmentError, attachmentUpload, verifyAttachments } from './attachments.js';
+import type { PushQueue } from '../push/push.js';
 import { notifyAssignee, notifyAuthor, notifyStaff } from './notify.js';
 import {
   addMessage,
@@ -56,7 +57,8 @@ export const supportRoutes: FastifyPluginAsyncZod<{
   quotas: Quotas;
   storage: Storage;
   scanner: FileScanner;
-}> = async (app, { db, guards, config, emailSender, quotas, storage, scanner }) => {
+  push: PushQueue;
+}> = async (app, { db, guards, config, emailSender, quotas, storage, scanner, push }) => {
   const { requireOrganisation, requireStaff } = guards;
   const open = { collaborator: true, readOnlyLicence: true };
 
@@ -88,6 +90,7 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     db,
     config,
     emailSender,
+    push,
     log: request.log,
   });
 

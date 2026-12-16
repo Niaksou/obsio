@@ -136,6 +136,7 @@ export async function buildApp({
     quotas,
     storage,
     scanner,
+    push,
   });
 
   // Exposés pour les modules de routes ajoutés par la suite (et pour les tests).
