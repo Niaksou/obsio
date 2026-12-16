@@ -397,7 +397,7 @@ Sept jalons, chacun livrable et démontrable seul ; l'extraction est attaquée t
 
 **Après le MVP — Console Obsio (équipe de l'éditeur)**
 
-Interface réservée à l'équipe Obsio, jamais aux clients, dans l'application (`/console`, chargée à part). Décisions validées : licence par organisation (formule, date de fin, plafonds réglables) ; licence expirée, suspendue ou révoquée : lecture seule et export ; l'équipe ne voit que des chiffres, jamais le contenu d'un client.
+Interface réservée à l'équipe Obsio, jamais aux clients, dans l'application (`/console`, chargée à part). Décisions validées : licence par organisation (formule, date de fin, plafonds réglables) ; licence expirée, suspendue ou révoquée : lecture seule et export ; l'équipe ne voit que des chiffres, jamais le contenu d'un client, sauf les demandes que ses utilisateurs adressent eux-mêmes au support.
 
 - [x] Comptes de l'équipe (`pnpm staff:grant <e-mail> [--revoke]`, rôle propriétaire de la base), console déverrouillée par clé d'accès pour 15 minutes d'inactivité, journal des actions en ajout seul (`console_audit`)
 - [x] Licences : formule, état, échéance, plafonds ; effet sur l'application
@@ -409,6 +409,15 @@ Interface réservée à l'équipe Obsio, jamais aux clients, dans l'application 
   - Écran « Usage » sur 7, 30 ou 90 jours : coût estimé par jour (graphique), par client, pages les plus vues, qualité par modèle et version du prompt (points extraits gardés tels quels, corrigés ou écartés à la validation). Coût estimé d'après les tarifs `PRICE_OCR_PER_1000_PAGES`, `PRICE_INPUT_PER_MILLION_TOKENS`, `PRICE_OUTPUT_PER_MILLION_TOKENS` (euros, à tenir à jour) appliqués aux compteurs de la trace d'extraction.
   - Pages vues : table `page_view` (RLS), un compteur par organisation, jour et modèle de page (`/etages/:id`), seulement pour la liste fermée `PAGE_PATTERNS` (`@obsio/shared`) ; ni utilisateur, ni adresse, ni cookie de mesure. La console et les pages publiques ne sont pas comptées.
 - [x] À surveiller et fiche client : licences échues ou à moins de 30 jours de l'échéance, clients sans connexion depuis 30 jours (ou jamais, 14 jours après l'ouverture), plafond utilisé à 80 %, analyses en échec ce mois ; fiche avec activité sur 90 jours (pages vues, analyses), étapes du démarrage (site, plan, équipement placé, rapport importé puis validé, collègue invité, électricien assigné, réserve levée), licence et historique de ses changements
+
+**Après le MVP — Support dans l'application**
+
+Les clients signalent un problème, posent une question ou font une suggestion sans quitter Obsio ; l'équipe les traite dans la console. Décisions validées : pas de capture d'écran pour l'instant (dépôt de fichier, et une capture peut montrer des réserves ou des plans) ; une réponse de l'équipe par demande, modifiable, plutôt qu'un fil de messages ; tout membre peut écrire, chacun ne voit que ses demandes, l'admin toutes celles de son organisation.
+
+- [x] Page « Aide et support » (`/support`), liée dans le menu pour tous (barre latérale, volet « Plus » sur téléphone), collaborateurs compris et même avec une licence en lecture seule : type (un problème, une question, une suggestion), sujet, description ; la page d'où l'on vient (état du lien du menu), le navigateur (`User-Agent`, lu par l'API) et la taille de l'écran sont joints. Liste des demandes avec leur état (nouvelle, en cours, résolue) et la réponse de l'équipe. Routes `GET/POST /api/support/tickets` ; 20 demandes par heure et par organisation (`QUOTAS.support`).
+- [x] Table `support_ticket` cloisonnée par RLS, jamais supprimée par l'application (`DELETE` retiré à `app_user`), exportée et supprimée avec l'organisation (`ORGANISATION_TABLES`).
+- [x] Console, onglet « Support » : demandes de tous les clients (à traiter, résolues, toutes), nombre à traiter dans la barre ; fiche avec le contenu, le client, l'auteur (nom, rôle, e-mail), le contexte, la réponse et l'état. Routes `GET /api/console/support`, `GET` et `PATCH /api/console/support/:organisationId/:id`. Chaque réponse ou changement d'état est inscrit dans `console_audit`, sans le texte.
+- [x] E-mails : à chaque compte de l'équipe (`staff_member`) pour une nouvelle demande, sans son contenu, avec le lien vers la fiche ; à l'auteur quand l'équipe répond ou modifie sa réponse, s'il est encore membre de l'organisation.
 
 ## Risques et questions ouvertes
 

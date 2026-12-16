@@ -37,7 +37,7 @@ Faute de règle métier décidée, ces valeurs sont écrites dans les textes ; c
 6. **Notification d'une violation de données** au client : sous 48 heures après sa découverte (`dpa.md`, article 8).
 7. **Nouveau sous-traitant** : annoncé 30 jours avant, le client peut s'y opposer en résiliant (`dpa.md`, article 6).
 8. **Audit** : une fois par an, prévenu 30 jours avant, aux frais du client, d'abord sur documents (`dpa.md`, article 11).
-9. **Support** : par e-mail à `contact@obsio.fr`, réponse visée sous 2 jours ouvrés ; aucun engagement de disponibilité chiffré avec pénalités (`cgv.md`, article 7).
+9. **Support** : depuis la page « Aide et support » de l'application ou par e-mail à `contact@obsio.fr`, réponse visée sous 2 jours ouvrés ; aucun engagement de disponibilité chiffré avec pénalités (`cgv.md`, article 7).
 10. **Modification des CGV** : annoncée 30 jours avant ; le client qui la refuse peut résilier sans frais (`cgv.md`, article 15).
 
 ## À vérifier avant publication

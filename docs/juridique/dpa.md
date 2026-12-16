@@ -30,7 +30,7 @@ Si une instruction lui paraît contraire au RGPD, l'Éditeur en informe immédia
 
 ## Article 4. Confidentialité
 
-Les personnes autorisées à accéder aux données pour le compte de l'Éditeur sont tenues à la confidentialité. L'équipe de l'Éditeur n'accède pas au contenu des données du Client dans le cours normal du service : sa console d'administration n'affiche que des indicateurs chiffrés. Un accès au contenu n'a lieu qu'à la demande du Client (assistance, export) ou si la loi l'impose.
+Les personnes autorisées à accéder aux données pour le compte de l'Éditeur sont tenues à la confidentialité. L'équipe de l'Éditeur n'accède pas au contenu des données du Client dans le cours normal du service : sa console d'administration n'affiche que des indicateurs chiffrés, et les demandes que les utilisateurs du Client adressent eux-mêmes au support depuis le service. Un accès au contenu n'a lieu qu'à la demande du Client (assistance, export) ou si la loi l'impose.
 
 ## Article 5. Sécurité
 

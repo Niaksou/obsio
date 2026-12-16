@@ -69,7 +69,7 @@ Si une facture reste impayée **15 jours après une mise en demeure** restée sa
 
 L'Éditeur met en œuvre les moyens raisonnables pour que le Service soit accessible en permanence, sous une obligation de moyens. Le Service peut être interrompu pour maintenance ; l'Éditeur s'efforce de prévenir le Client des interruptions prévues et de les placer en dehors des heures ouvrées.
 
-Le support est assuré par e-mail à contact@obsio.fr, les jours ouvrés. L'Éditeur s'efforce de répondre sous **deux jours ouvrés**.
+Le support est assuré les jours ouvrés, depuis la page « Aide et support » du Service ou par e-mail à contact@obsio.fr. L'Éditeur s'efforce de répondre sous **deux jours ouvrés**.
 
 ## Article 8. Obligations du Client
 
