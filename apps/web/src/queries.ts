@@ -27,6 +27,7 @@ export const keys = {
   contractorReserves: ['contractors', 'reserves'] as const,
   myReserves: ['my-reserves'] as const,
   intervention: (token: string) => ['intervention', token] as const,
+  supportTickets: ['support-tickets'] as const,
 };
 
 export function useMe() {

@@ -40,6 +40,8 @@ import {
   type ReserveUpdate,
   type SiteInput,
   inspectionSchema,
+  supportTicketSchema,
+  type SupportTicketCreate,
   type InspectionKind,
   type UpdateInspection,
 } from '@obsio/shared';
@@ -187,6 +189,10 @@ export const api = {
   dashboard: (siteId: string) =>
     request(siteDashboardSchema, 'GET', `/api/sites/${siteId}/dashboard`),
   inspections: () => request(z.array(inspectionSchema), 'GET', '/api/inspections'),
+
+  supportTickets: () => request(z.array(supportTicketSchema), 'GET', '/api/support/tickets'),
+  createSupportTicket: (input: SupportTicketCreate) =>
+    request(supportTicketSchema, 'POST', '/api/support/tickets', input),
   siteInspections: (siteId: string) =>
     request(z.array(inspectionSchema), 'GET', `/api/sites/${siteId}/inspections`),
   updateInspection: (siteId: string, kind: InspectionKind, input: UpdateInspection) =>

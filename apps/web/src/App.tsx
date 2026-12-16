@@ -8,6 +8,7 @@ import { AccountPage } from './pages/AccountPage.js';
 import { ForgotPassword } from './pages/ForgotPassword.js';
 import { Home } from './pages/Home.js';
 import { InspectionsPage } from './pages/InspectionsPage.js';
+import { SupportPage } from './pages/SupportPage.js';
 import { MyReservesPage } from './pages/MyReservesPage.js';
 import { ReservePage } from './pages/ReservePage.js';
 import { ReservesPage } from './pages/ReservesPage.js';
@@ -96,6 +97,7 @@ const router = createBrowserRouter([
           { path: '/reserves/:reserveId', element: session(<ReservePage />) },
           { path: '/mes-reserves', element: session(<MyReservesPage />) },
           { path: '/verifications', element: managers(<InspectionsPage />) },
+          { path: '/support', element: session(<SupportPage />) },
           // Ancienne rubrique : les électriciens externes sont dans Organisation.
           { path: '/intervenants', element: <Navigate to="/organisation" replace /> },
           { path: '/organisation', element: managers(<Home />) },

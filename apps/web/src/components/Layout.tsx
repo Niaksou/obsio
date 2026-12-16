@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   Factory,
   KeyRound,
+  LifeBuoy,
   LogOut,
   Menu,
   Users,
@@ -61,11 +62,14 @@ function NavItem({
   icon,
   active,
   tour,
+  state,
   children,
 }: {
   to: string;
   icon: ReactNode;
   active?: boolean;
+  /** État transmis à la page ouverte (page d'origine pour le support). */
+  state?: unknown;
   /** Repère des tutoriels. */
   tour?: string;
   children: ReactNode;
@@ -73,6 +77,7 @@ function NavItem({
   return (
     <NavLink
       to={to}
+      state={state}
       data-tour={tour}
       className={
         active === undefined ? undefined : ({ isActive }) => (active || isActive ? 'active' : '')
@@ -91,6 +96,16 @@ function ConsoleLink() {
   return (
     <NavItem to="/console" icon={<KeyRound {...iconProps} />}>
       Console Obsio
+    </NavItem>
+  );
+}
+
+/** Aide et support, pour tous : la page d'où l'on vient est jointe à la demande. */
+function SupportLink() {
+  const { pathname } = useLocation();
+  return (
+    <NavItem to="/support" state={{ from: pathname }} icon={<LifeBuoy {...iconProps} />}>
+      Aide et support
     </NavItem>
   );
 }
@@ -159,6 +174,7 @@ function MoreSheet({
               Organisation
             </NavItem>
           )}
+          <SupportLink />
           <ConsoleLink />
         </nav>
         <div className="more-session">
@@ -191,7 +207,7 @@ export function Layout({ fullBleed = false }: { fullBleed?: boolean }) {
   usePageViews(pathname);
   // Tout ce qui se trouve dans un site (plans, réserves, rapports) relève de la rubrique Sites.
   const inSites = SITE_PATHS.test(pathname);
-  const inMore = /^\/(?:compte|organisation)(?:\/|$)/.test(pathname);
+  const inMore = /^\/(?:compte|organisation|support)(?:\/|$)/.test(pathname);
   const main = (
     <main className={fullBleed ? 'main main-full' : 'main'}>
       {session && <LicenceBanner />}
@@ -249,6 +265,7 @@ export function Layout({ fullBleed = false }: { fullBleed?: boolean }) {
               </NavItem>
             </>
           )}
+          <SupportLink />
           <ConsoleLink />
         </nav>
         <div className="session">
