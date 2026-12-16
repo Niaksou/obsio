@@ -4779,6 +4779,8 @@ li.open .item-number {
 
 .support-form {
   display: grid;
+  /* Colonne qui ne s'élargit jamais pour un contenu long (nom de fichier) : il se coupe. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   max-width: 640px;
   margin: 0 0 32px;
@@ -4874,6 +4876,7 @@ li.open .item-number {
 
 .support-reply-box {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -4910,6 +4913,7 @@ li.open .item-number {
 /* Pièces jointes du support : vignettes pour les images, ligne de fichier pour les PDF. */
 .support-attachments {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-top: 12px;
 }
@@ -4974,6 +4978,7 @@ li.open .item-number {
 
 .support-picker {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -4992,6 +4997,7 @@ li.open .item-number {
 
 .support-picked {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   margin: 0;
   padding: 0;
