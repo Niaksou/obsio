@@ -169,6 +169,13 @@
       "when": 1797427011133,
       "tag": "0023_support_thread_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797427623284,
+      "tag": "0024_support_priority",
+      "breakpoints": true
     }
   ]
 }

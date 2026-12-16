@@ -1,6 +1,8 @@
 import {
   ROLE_LABELS,
   SUPPORT_KIND_LABELS,
+  SUPPORT_PRIORITIES,
+  SUPPORT_PRIORITY_LABELS,
   SUPPORT_STATUS_LABELS,
   SUPPORT_STATUSES,
   memberRoleSchema,
@@ -12,8 +14,10 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Loading } from '../components/Loading.js';
 import { MutationError } from '../components/MutationError.js';
+import { useMe } from '../queries.js';
 import {
   useReplySupportTicket,
+  useStaff,
   useSupport,
   useSupportTicket,
   useUpdateSupportTicket,
@@ -40,6 +44,14 @@ const ticketPath = (t: ConsoleSupportTicket) => `/console/support/${t.organisati
 
 function StatusBadge({ status }: { status: ConsoleSupportTicket['status'] }) {
   return <span className={`badge support-status-${status}`}>{SUPPORT_STATUS_LABELS[status]}</span>;
+}
+
+function PriorityBadge({ priority }: { priority: ConsoleSupportTicket['priority'] }) {
+  return (
+    <span className={`badge support-priority-${priority}`}>
+      {SUPPORT_PRIORITY_LABELS[priority]}
+    </span>
+  );
 }
 
 /** Demandes de tous les clients, la plus récente d'abord. */
@@ -87,6 +99,7 @@ export function SupportPage() {
                 <th scope="col">Sujet</th>
                 <th scope="col">Client</th>
                 <th scope="col">Type</th>
+                <th scope="col">Suivie par</th>
                 <th scope="col">Dernier message</th>
                 <th scope="col">État</th>
               </tr>
@@ -106,6 +119,9 @@ export function SupportPage() {
                   </th>
                   <td data-label="Client">{ticket.organisationName}</td>
                   <td data-label="Type">{SUPPORT_KIND_LABELS[ticket.kind]}</td>
+                  <td className="muted-cell" data-label="Suivie par">
+                    {ticket.assignee?.name ?? '—'}
+                  </td>
                   <td className="muted-cell" data-label="Dernier message">
                     {formatTime(ticket.lastMessageAt)}
                     {awaitsTeam(ticket) && (
@@ -114,6 +130,7 @@ export function SupportPage() {
                   </td>
                   <td data-label="État">
                     <StatusBadge status={ticket.status} />
+                    {ticket.priority !== 'normale' && <PriorityBadge priority={ticket.priority} />}
                   </td>
                 </tr>
               ))}
@@ -207,6 +224,23 @@ function TicketPanel({ ticket }: { ticket: ConsoleSupportTicket }) {
           </button>
         ))}
       </div>
+      <div className="support-field">
+        <span>Priorité</span>
+        <div className="segmented segmented-small" role="group" aria-label="Priorité">
+          {SUPPORT_PRIORITIES.map((priority) => (
+            <button
+              key={priority}
+              type="button"
+              aria-pressed={ticket.priority === priority}
+              disabled={update.isPending}
+              onClick={() => update.mutate({ priority })}
+            >
+              {SUPPORT_PRIORITY_LABELS[priority]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <AssigneeField ticket={ticket} onChange={(assigneeId) => update.mutate({ assigneeId })} />
       <MutationError error={update.error} />
       <dl className="details">
         <dt>Client</dt>
@@ -227,5 +261,41 @@ function TicketPanel({ ticket }: { ticket: ConsoleSupportTicket }) {
         <dd>{context.viewport ?? '—'}</dd>
       </dl>
     </aside>
+  );
+}
+
+/** Membre de l'équipe qui suit la demande ; « Me la confier » en un clic. */
+function AssigneeField({
+  ticket,
+  onChange,
+}: {
+  ticket: ConsoleSupportTicket;
+  onChange: (assigneeId: string | null) => void;
+}) {
+  const { data: team } = useStaff();
+  const me = useMe().data?.user.id;
+  return (
+    <div className="support-assignee">
+      <label>
+        Suivie par
+        <select
+          value={ticket.assignee?.id ?? ''}
+          disabled={!team}
+          onChange={(event) => onChange(event.target.value || null)}
+        >
+          <option value="">Personne</option>
+          {team?.map((member) => (
+            <option key={member.id} value={member.id}>
+              {member.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {me && ticket.assignee?.id !== me && (
+        <button type="button" className="quiet" onClick={() => onChange(me)}>
+          Me la confier
+        </button>
+      )}
+    </div>
   );
 }

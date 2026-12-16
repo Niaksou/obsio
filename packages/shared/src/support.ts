@@ -39,6 +39,17 @@ export const supportContextSchema = z.object({
 });
 export type SupportContext = z.infer<typeof supportContextSchema>;
 
+/** Priorité, fixée par l'équipe Obsio (le client choisit seulement le type). */
+export const SUPPORT_PRIORITIES = ['basse', 'normale', 'urgente'] as const;
+export const supportPrioritySchema = z.enum(SUPPORT_PRIORITIES);
+export type SupportPriority = z.infer<typeof supportPrioritySchema>;
+
+export const SUPPORT_PRIORITY_LABELS: Record<SupportPriority, string> = {
+  basse: 'Basse',
+  normale: 'Normale',
+  urgente: 'Urgente',
+};
+
 export const SUPPORT_SIDES = ['client', 'equipe'] as const;
 export const supportSideSchema = z.enum(SUPPORT_SIDES);
 export type SupportSide = z.infer<typeof supportSideSchema>;
@@ -109,6 +120,9 @@ export const consoleSupportTicketSchema = z.object({
   authorRole: z.string().nullable(),
   context: supportContextSchema,
   updatedAt: z.iso.datetime(),
+  priority: supportPrioritySchema,
+  /** Membre de l'équipe Obsio qui suit la demande. */
+  assignee: z.object({ id: z.uuid(), name: z.string() }).nullable(),
 });
 export type ConsoleSupportTicket = z.infer<typeof consoleSupportTicketSchema>;
 
@@ -125,6 +139,17 @@ export const consoleSupportReplySchema = z.object({
 });
 export type ConsoleSupportReply = z.infer<typeof consoleSupportReplySchema>;
 
-/** Changement d'état sans message. */
-export const consoleSupportUpdateSchema = z.object({ status: supportStatusSchema });
+/** Changement d'état, de priorité ou de responsable, sans message. */
+export const consoleSupportUpdateSchema = z
+  .object({
+    status: supportStatusSchema,
+    priority: supportPrioritySchema,
+    assigneeId: z.uuid().nullable(),
+  })
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, { message: 'Rien à modifier' });
 export type ConsoleSupportUpdate = z.infer<typeof consoleSupportUpdateSchema>;
+
+/** Membre de l'équipe Obsio, à qui confier une demande. */
+export const consoleStaffMemberSchema = z.object({ id: z.uuid(), name: z.string() });
+export type ConsoleStaffMember = z.infer<typeof consoleStaffMemberSchema>;

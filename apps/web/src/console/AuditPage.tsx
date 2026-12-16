@@ -1,6 +1,8 @@
 import {
   LICENCE_PLAN_LABELS,
+  SUPPORT_PRIORITY_LABELS,
   SUPPORT_STATUS_LABELS,
+  supportPrioritySchema,
   supportStatusSchema,
   type ConsoleAuditEntry,
   type LicencePlan,
@@ -19,7 +21,7 @@ const ACTIONS: Record<string, string> = {
   'licence.revoquee': 'Licence révoquée',
   'licence.reactivee': 'Licence réactivée',
   'support.repondu': 'Réponse au support',
-  'support.etat': 'Demande de support mise à jour',
+  'support.modifiee': 'Demande de support mise à jour',
 };
 
 const FIELDS: Record<string, string> = {
@@ -62,19 +64,41 @@ const statusLabel = (raw: unknown) => {
   return parsed.success ? SUPPORT_STATUS_LABELS[parsed.data] : '—';
 };
 
+const priorityLabel = (raw: unknown) => {
+  const parsed = supportPrioritySchema.safeParse(raw);
+  return parsed.success ? SUPPORT_PRIORITY_LABELS[parsed.data] : '—';
+};
+
+type Change = { avant: unknown; apres: unknown };
+
 /** Demande de support : changement d'état et réponse, sans leur texte. */
 function SupportDetails({ entry }: { entry: ConsoleAuditEntry }) {
-  const { demande, etat, reponse } = entry.details as {
+  const { demande, etat, priorite, responsable, reponse } = entry.details as {
     demande?: string;
-    etat?: { avant: unknown; apres: unknown };
+    etat?: Change;
+    priorite?: Change;
+    responsable?: Change;
     reponse?: string;
   };
+  const person = (raw: unknown) => (typeof raw === 'string' ? raw : 'personne');
   return (
     <ul className="audit-changes">
       {etat && (
         <li>
           <span className="audit-field">état</span> {statusLabel(etat.avant)} →{' '}
           {statusLabel(etat.apres)}
+        </li>
+      )}
+      {priorite && (
+        <li>
+          <span className="audit-field">priorité</span> {priorityLabel(priorite.avant)} →{' '}
+          {priorityLabel(priorite.apres)}
+        </li>
+      )}
+      {responsable && (
+        <li>
+          <span className="audit-field">suivie par</span> {person(responsable.avant)} →{' '}
+          {person(responsable.apres)}
         </li>
       )}
       {reponse && <li>{reponse === 'modifiee' ? 'Réponse modifiée' : 'Réponse envoyée'}</li>}

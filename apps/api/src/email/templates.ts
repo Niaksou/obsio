@@ -312,3 +312,21 @@ export function supportReplyEmail(
     ),
   };
 }
+
+/** Demande de support confiée à un membre de l'équipe Obsio. */
+export function supportAssignedEmail(
+  to: string,
+  data: { actorName: string; organisationName: string; subject: string; url: string },
+): Email {
+  return {
+    to,
+    subject: `Support : demande de ${data.organisationName} à suivre`,
+    ...layout(
+      [
+        'Bonjour,',
+        `${data.actorName} vous a confié la demande « ${data.subject} » (${data.organisationName}). Vous serez prévenu de chaque réponse du client.`,
+      ],
+      { label: 'Ouvrir la demande', url: data.url },
+    ),
+  };
+}

@@ -2,6 +2,7 @@ import {
   consoleSupportReplySchema,
   consoleSupportTicketDetailSchema,
   consoleSupportTicketSchema,
+  consoleStaffMemberSchema,
   consoleSupportUpdateSchema,
   supportMessageCreateSchema,
   supportTicketCreateSchema,
@@ -19,7 +20,7 @@ import { withOrganisation, type Database } from '../db/client.js';
 import { supportTicket } from '../db/schema/index.js';
 import type { EmailSender } from '../email/sender.js';
 import { QUOTAS, type Quotas } from '../quotas.js';
-import { notifyAuthor, notifyStaff } from './notify.js';
+import { notifyAssignee, notifyAuthor, notifyStaff } from './notify.js';
 import {
   addMessage,
   cleanUserAgent,
@@ -28,6 +29,7 @@ import {
   createTicket,
   findVisibleTicket,
   listTickets,
+  staffMembers,
   ticketDetail,
   type Viewer,
 } from './tickets.js';
@@ -226,6 +228,12 @@ export const supportRoutes: FastifyPluginAsyncZod<{
     },
   );
 
+  app.get(
+    '/api/console/staff',
+    { preHandler: requireStaff, schema: { response: { 200: z.array(consoleStaffMemberSchema) } } },
+    async () => staffMembers(db),
+  );
+
   app.patch(
     '/api/console/support/:organisationId/:id',
     {
@@ -233,23 +241,60 @@ export const supportRoutes: FastifyPluginAsyncZod<{
       schema: {
         params: ticketParams,
         body: consoleSupportUpdateSchema,
-        response: { 200: consoleSupportTicketDetailSchema, ...notFound },
+        response: { 200: consoleSupportTicketDetailSchema, 400: messageSchema, ...notFound },
       },
     },
     async (request, reply) => {
       const { organisationId, id } = request.params;
-      const found = await staffTicket(organisationId, id);
-      if (!found) return reply.code(404).send({ message: 'Demande introuvable' });
-      const { status } = request.body;
-      if (status !== found.status) {
-        await withOrganisation(db, organisationId, (tx) =>
-          tx.update(supportTicket).set({ status }).where(eq(supportTicket.id, id)),
-        );
-        await audit(db, {
-          actorId: request.user!.id,
-          action: 'support.etat',
-          organisationId,
-          details: { demande: id, etat: { avant: found.status, apres: status } },
+      const before = await consoleTicket(db, organisationId, id);
+      if (!before) return reply.code(404).send({ message: 'Demande introuvable' });
+      const { status, priority, assigneeId } = request.body;
+      const ticket = before.ticket;
+
+      const team = await staffMembers(db);
+      const newAssignee =
+        assigneeId === undefined ? undefined : (team.find((m) => m.id === assigneeId) ?? null);
+      if (assigneeId && !newAssignee) {
+        return reply.code(400).send({ message: 'Ce compte ne fait pas partie de l’équipe Obsio' });
+      }
+
+      // Journal : ce qui change, avant → après.
+      const changes: Record<string, unknown> = {};
+      if (status && status !== ticket.status) {
+        changes.etat = { avant: ticket.status, apres: status };
+      }
+      if (priority && priority !== ticket.priority) {
+        changes.priorite = { avant: ticket.priority, apres: priority };
+      }
+      if (newAssignee !== undefined && newAssignee?.id !== ticket.assignee?.id) {
+        changes.responsable = {
+          avant: ticket.assignee?.name ?? null,
+          apres: newAssignee?.name ?? null,
+        };
+      }
+      if (Object.keys(changes).length === 0) return before;
+
+      await withOrganisation(db, organisationId, (tx) =>
+        tx
+          .update(supportTicket)
+          .set({
+            ...(changes.etat ? { status } : {}),
+            ...(changes.priorite ? { priority } : {}),
+            ...(changes.responsable ? { assigneeId: newAssignee?.id ?? null } : {}),
+          })
+          .where(eq(supportTicket.id, id)),
+      );
+      await audit(db, {
+        actorId: request.user!.id,
+        action: 'support.modifiee',
+        organisationId,
+        details: { demande: id, ...changes },
+      });
+      if (changes.responsable && newAssignee && newAssignee.id !== request.user!.id) {
+        await notifyAssignee(notifyDeps(request), ticket, {
+          assigneeId: newAssignee.id,
+          actorName: request.user!.name,
+          organisationName: ticket.organisationName,
         });
       }
       return (await consoleTicket(db, organisationId, id))!;

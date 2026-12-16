@@ -192,7 +192,7 @@ describe('Demandes de support dans la console', () => {
     // Journal : la réponse et l'état, pas le texte.
     const audit = (await staff.get('/api/console/audit')).json();
     expect(audit.map((e: { action: string }) => e.action)).toEqual([
-      'support.etat',
+      'support.modifiee',
       'support.repondu',
     ]);
     expect(audit[0].details).toEqual({
@@ -211,6 +211,63 @@ describe('Demandes de support dans la console', () => {
       { body: 'Corrigé.', status: 'resolue' },
     );
     expect(answered.json().ticket.status).toBe('resolue');
+  });
+
+  it('priorité et responsable : fixés par l’équipe, invisibles du client', async () => {
+    const staff = await staffConsole();
+    // Second membre de l'équipe, dans sa propre organisation.
+    const { admin: dominique } = await openClient('Obsio bis', 'Dominique', 'dominique@obsio.fr');
+    await setStaff(owner.db, 'dominique@obsio.fr', true);
+    const dominiqueId = (await dominique.get('/api/me')).json().user.id as string;
+
+    const { admin, organisationId } = await openClient('Usine', 'Alice', 'alice@example.org');
+    const created = (await admin.post('/api/support/tickets', ticket())).json().ticket;
+    const path = `/api/console/support/${organisationId}/${created.id}`;
+
+    const team = (await staff.get('/api/console/staff')).json();
+    expect(team.map((m: { name: string }) => m.name)).toEqual(['Camille', 'Dominique']);
+
+    // Un compte hors de l'équipe est refusé.
+    const aliceId = (await admin.get('/api/me')).json().user.id as string;
+    expect((await staff.patch(path, { assigneeId: aliceId })).statusCode).toBe(400);
+
+    ctx.emailSender.sent.length = 0;
+    const updated = await staff.patch(path, { priority: 'urgente', assigneeId: dominiqueId });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json().ticket).toMatchObject({
+      priority: 'urgente',
+      assignee: { id: dominiqueId, name: 'Dominique' },
+    });
+    const assigned = ctx.emailSender.sent.find((m) => m.to === 'dominique@obsio.fr');
+    expect(assigned?.subject).toBe('Support : demande de Usine à suivre');
+
+    // La relance du client ne va plus qu'à la personne qui suit la demande.
+    ctx.emailSender.sent.length = 0;
+    await admin.post(`/api/support/tickets/${created.id}/messages`, { body: 'Des nouvelles ?' });
+    expect(ctx.emailSender.sent.map((m) => m.to)).toEqual(['dominique@obsio.fr']);
+
+    // Rien de cela côté client.
+    const seen = (await admin.get(`/api/support/tickets/${created.id}`)).json().ticket;
+    expect(seen).not.toHaveProperty('priority');
+    expect(seen).not.toHaveProperty('assignee');
+
+    const entry = (await staff.get('/api/console/audit'))
+      .json()
+      .find((e: { action: string }) => e.action === 'support.modifiee');
+    expect(entry.details).toEqual({
+      demande: created.id,
+      priorite: { avant: 'normale', apres: 'urgente' },
+      responsable: { avant: null, apres: 'Dominique' },
+    });
+
+    // Retirée : de nouveau toute l'équipe.
+    await staff.patch(path, { assigneeId: null });
+    ctx.emailSender.sent.length = 0;
+    await admin.post(`/api/support/tickets/${created.id}/messages`, { body: 'Alors ?' });
+    expect(ctx.emailSender.sent.map((m) => m.to).sort()).toEqual([
+      'camille@obsio.fr',
+      'dominique@obsio.fr',
+    ]);
   });
 
   it('reste fermée aux comptes clients et répond 404 pour une demande d’un autre client', async () => {

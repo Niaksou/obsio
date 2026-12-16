@@ -1,4 +1,10 @@
-import { SUPPORT_KINDS, SUPPORT_SIDES, SUPPORT_STATUSES, type SupportContext } from '@obsio/shared';
+import {
+  SUPPORT_KINDS,
+  SUPPORT_PRIORITIES,
+  SUPPORT_SIDES,
+  SUPPORT_STATUSES,
+  type SupportContext,
+} from '@obsio/shared';
 import {
   foreignKey,
   index,
@@ -16,6 +22,7 @@ import { id, organisationId, organisationIsolation, timestamps } from './columns
 export const supportKind = pgEnum('support_kind', SUPPORT_KINDS);
 export const supportStatus = pgEnum('support_status', SUPPORT_STATUSES);
 export const supportSide = pgEnum('support_side', SUPPORT_SIDES);
+export const supportPriority = pgEnum('support_priority', SUPPORT_PRIORITIES);
 
 /**
  * Demande de support (bug, question, suggestion) écrite par un membre de l'organisation et
@@ -34,6 +41,9 @@ export const supportTicket = pgTable(
     subject: text('subject').notNull(),
     context: jsonb('context').$type<SupportContext>().notNull(),
     status: supportStatus('status').notNull().default('nouvelle'),
+    /** Priorité et responsable : fixés par l'équipe Obsio, jamais montrés au client. */
+    priority: supportPriority('priority').notNull().default('normale'),
+    assigneeId: uuid('assignee_id').references(() => user.id),
     /** Dernier message du fil, recopié pour trier et repérer les demandes en attente. */
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
     lastMessageSide: supportSide('last_message_side').notNull().default('client'),

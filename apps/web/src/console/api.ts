@@ -3,6 +3,7 @@ import {
   consoleClientDetailSchema,
   consoleClientSchema,
   consoleSessionSchema,
+  consoleStaffMemberSchema,
   consoleSupportTicketDetailSchema,
   consoleSupportTicketSchema,
   consoleUsageSchema,
@@ -26,6 +27,7 @@ export const consoleApi = {
   saveLicence: (id: string, licence: Licence) =>
     request(z.null(), 'PUT', `/api/console/clients/${id}/licence`, licence),
   support: () => request(z.array(consoleSupportTicketSchema), 'GET', '/api/console/support'),
+  staff: () => request(z.array(consoleStaffMemberSchema), 'GET', '/api/console/staff'),
   supportTicket: (organisationId: string, id: string) =>
     request(
       consoleSupportTicketDetailSchema,
@@ -55,6 +57,7 @@ export const consoleKeys = {
   usage: (days: number) => ['console', 'usage', String(days)] as const,
   client: (id: string) => ['console', 'client', id] as const,
   support: ['console', 'support'] as const,
+  staff: ['console', 'staff'] as const,
   supportTicket: (id: string) => ['console', 'support', id] as const,
 };
 
@@ -98,6 +101,7 @@ export const useUsage = (days: number) =>
 export const useClientDetail = (id: string) =>
   useConsoleQuery(consoleKeys.client(id), () => consoleApi.client(id));
 export const useAudit = () => useConsoleQuery(consoleKeys.audit, consoleApi.audit);
+export const useStaff = () => useConsoleQuery(consoleKeys.staff, consoleApi.staff);
 export const useSupport = (enabled = true) =>
   useConsoleQuery(consoleKeys.support, consoleApi.support, enabled);
 export const useSupportTicket = (organisationId: string, id: string) =>

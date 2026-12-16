@@ -944,3 +944,30 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
+.support-priority-urgente {
+  margin-left: 6px;
+  color: var(--danger);
+  border-color: currentColor;
+}
+
+.support-priority-basse {
+  margin-left: 6px;
+}
+
+.support-field {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  font-weight: 500;
+}
+
+.support-assignee {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.support-assignee label {
+  flex: 1;
+}

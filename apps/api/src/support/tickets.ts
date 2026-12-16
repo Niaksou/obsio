@@ -8,8 +8,16 @@ import {
   type SupportTicketCreate,
 } from '@obsio/shared';
 import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { withOrganisation, type Database, type Transaction } from '../db/client.js';
-import { member, organisation, supportMessage, supportTicket, user } from '../db/schema/index.js';
+import {
+  member,
+  organisation,
+  staffMember,
+  supportMessage,
+  supportTicket,
+  user,
+} from '../db/schema/index.js';
 
 // Demandes de support : écrites par les membres d'une organisation (sous sa RLS), lues et
 // traitées par l'équipe Obsio depuis la console, organisation par organisation. Chaque demande
@@ -194,6 +202,8 @@ export async function findVisibleTicket(tx: Transaction, viewer: Viewer, ticketI
 
 // --- Console
 
+const assignee = alias(user, 'assignee');
+
 async function consoleRows(tx: Transaction, organisationId: string, ticketId?: string) {
   return (
     tx
@@ -202,9 +212,11 @@ async function consoleRows(tx: Transaction, organisationId: string, ticketId?: s
         authorName: user.name,
         authorEmail: user.email,
         role: member.role,
+        assigneeName: assignee.name,
       })
       .from(supportTicket)
       .innerJoin(user, eq(user.id, supportTicket.authorId))
+      .leftJoin(assignee, eq(assignee.id, supportTicket.assigneeId))
       // Rôle actuel de l'auteur ; null s'il a quitté l'organisation depuis.
       .leftJoin(
         member,
@@ -228,6 +240,11 @@ function toConsoleTicket(
     authorRole: row.role,
     context: row.ticket.context,
     updatedAt: row.ticket.updatedAt.toISOString(),
+    priority: row.ticket.priority,
+    assignee:
+      row.ticket.assigneeId && row.assigneeName
+        ? { id: row.ticket.assigneeId, name: row.assigneeName }
+        : null,
   };
 }
 
@@ -260,4 +277,13 @@ export async function consoleTicket(db: Database, organisationId: string, ticket
     const messages = await threadOf(tx, ticketId);
     return { ticket: toConsoleTicket(row, org, messages.length), messages };
   });
+}
+
+/** Membres de l'équipe Obsio, par nom. */
+export function staffMembers(db: Database) {
+  return db
+    .select({ id: user.id, name: user.name })
+    .from(staffMember)
+    .innerJoin(user, eq(user.id, staffMember.userId))
+    .orderBy(asc(user.name));
 }
